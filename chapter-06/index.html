@@ -102,6 +102,7 @@
     <span class="pill">💬 Next-token text generation</span>
     <span class="pill">🌡️ Temperature</span>
     <span class="pill">🤖 ACT: motions as output</span>
+    <span class="pill">🧩 Chunking, ensembling &amp; CVAE</span>
   </div>
   <div class="scroll-hint"><div class="mouse"></div> Scroll or use <span class="kbd">↓</span>/<span class="kbd">↑</span> to move through the lesson</div>
 </section>
@@ -241,8 +242,82 @@
   </div>
 </section>
 
-<!-- 7 FULL LOOP + RECAP -->
+<!-- 7 INSIDE ACT: CHUNKING, ENSEMBLING, CVAE -->
 <section id="s7">
+  <div class="slide-num">Part 7 · Inside ACT</div>
+  <h2>Planning ahead: <span class="lime">chunks</span>, <span class="cyan">blending</span> &amp; <span class="violet">style</span></h2>
+  <p class="lead">Picture teaching the SO-101 to pick up a small part or press a button from camera images and joint angles. ACT doesn't tell the arm what to do one tiny step at a time. It <b>plans a short move ahead</b> and <b>smooths it out</b>. Three ideas make that work.</p>
+
+  <div class="grid g3" style="margin-top:10px">
+    <div class="card">
+      <h3 style="margin-top:0">1 · <span class="lime">Action chunking</span></h3>
+      <p style="font-size:15px">A simple policy looks at the camera and joints <em>right now</em> and picks <b>one</b> next move, every single step. On a real arm that's risky:</p>
+      <ul style="color:var(--muted);font-size:14.5px;padding-left:18px">
+        <li><b>Compounding errors:</b> tiny mistakes pile up until the arm is slightly off-target and misses the grasp.</li>
+        <li><b>Human pauses:</b> people hesitate while demonstrating, which confuses a policy that only sees one instant.</li>
+      </ul>
+      <p style="font-size:15px">With chunking, ACT looks once and predicts <b><code class="inl">chunk_size</code> (k)</b> future joint positions at once, like planning "reach toward the part and line up the gripper" in one go. <b><code class="inl">n_action_steps</code></b> is how many of those it actually runs before asking for a new plan.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">2 · <span class="cyan">Temporal ensembling</span></h3>
+      <p style="font-size:15px">If the arm finishes one chunk and jumps straight to a brand-new one, the motion can <b>jerk at the hand-off</b>.</p>
+      <p style="font-size:15px">Temporal ensembling fixes that by asking for a <b>new chunk every step</b> (<code class="inl">n_action_steps = 1</code>). Each future moment then gets predicted several times by overlapping chunks. ACT <b>averages those guesses</b>, using exponential weights set by <b><code class="inl">temporal_ensemble_coeff</code> (m)</b>.</p>
+      <p style="font-size:14px;color:var(--muted)">Example: step 10 was predicted 4, 3, 2 and 1 steps ago, and again just now. The arm moves to a weighted blend of all five.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">3 · The <span class="violet">CVAE</span> "style" variable</h3>
+      <p style="font-size:15px">Two good demos of the same job might take slightly different paths or speeds. During training, ACT uses a <b>CVAE</b> (Conditional Variational Autoencoder) with a hidden "style" number <b>z</b>, so harmless differences between demos don't confuse it.</p>
+      <ul style="color:var(--muted);font-size:14.5px;padding-left:18px">
+        <li><b>Training:</b> a CVAE encoder looks at the real chunk and works out its style z. <b><code class="inl">kl_weight</code> (β)</b> controls how tightly z is kept near zero.</li>
+        <li><b>On the robot:</b> ACT sets <b>z = 0</b>, so it behaves predictably and the same input always gives the same plan.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="grid g2" style="align-items:start;margin-top:18px">
+    <div class="card">
+      <h3 style="margin-top:0">🎚️ Try it: blend five guesses for step 10</h3>
+      <p style="font-size:13.5px;margin-top:0">Each bar is one chunk's prediction for the <b>same</b> future moment (a shoulder motor target). Halfway through, the part got nudged, so the newer chunks aim higher. Slide <b>m</b> and watch the weights change.</p>
+      <div id="ensBars" style="margin:8px 0"></div>
+      <div class="ctl-label"><span>temporal_ensemble_coeff <b>m</b></span><span class="val" id="ensMV">0.01</span></div>
+      <input id="ensM" type="range" min="-1" max="1" step="0.01" value="0.01">
+      <div class="grid g2" style="gap:10px;margin-top:4px">
+        <div class="stat"><span class="n lime" id="ensOut">0</span><span class="l">Blended target the arm moves to</span></div>
+        <div class="stat"><span class="n" id="ensNew">0</span><span class="l">What the newest chunk alone says</span></div>
+      </div>
+      <p style="font-size:13px;margin-top:8px" id="ensMsg"></p>
+    </div>
+    <div>
+      <h3>Which way does <b>m</b> push?</h3>
+      <p style="font-size:15.5px">In LeRobot the weights are <span class="chip">wᵢ = exp(−m · i)</span>, where <b>i = 0 is the oldest guess</b>. They're then scaled so they add up to 1.</p>
+      <ul style="color:var(--muted);font-size:15px">
+        <li><b>m &gt; 0</b> (bigger m): older guesses count more. Motion is <b>smoother and steadier</b>, but slower to react if the part moves.</li>
+        <li><b>m = 0</b>: every guess counts equally.</li>
+        <li><b>m &lt; 0</b>: the newest guess counts more. The arm reacts <b>faster</b> to what the camera sees now, but can be jumpier.</li>
+      </ul>
+      <div class="callout q">The original ACT paper and LeRobot use <b>m = 0.01</b>, which leans slightly toward older guesses. LeRobot's notes warn that leaning hard on the newest guess can cancel out the benefit of chunking.</div>
+      <div class="callout robot"><b>Chunk size trade-off:</b> if <code class="inl">chunk_size</code> is too small, the arm re-plans constantly and errors still add up. If it runs a very long chunk without checking the camera again (large <code class="inl">n_action_steps</code>), it can get stuck following an old plan after something in front of it moves.</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:18px">
+    <h3 style="margin-top:0">📋 Cheat sheet for tinkering on the SO-101</h3>
+    <div style="overflow-x:auto">
+    <table>
+      <tr><th>Setting in LeRobot ACT</th><th>Playbook analogy</th><th>What happens when you change it</th></tr>
+      <tr><td><code class="inl">chunk_size</code> (k)<br><span style="font-size:12px;color:var(--muted)">default 100</span></td><td>How many steps ahead you sketch in your playbook at once</td><td>Bigger = longer, smoother mini-moves and less compounding error. Too big = less reactive.</td></tr>
+      <tr><td><code class="inl">n_action_steps</code><br><span style="font-size:12px;color:var(--muted)">default 100</span></td><td>How many steps of the sketch you play before checking again</td><td>Must be <b>1</b> when using temporal ensembling, so chunks overlap every step. Can't be bigger than <code class="inl">chunk_size</code>.</td></tr>
+      <tr><td><code class="inl">temporal_ensemble_coeff</code> (m)<br><span style="font-size:12px;color:var(--muted)">default off (None); paper uses 0.01</span></td><td>How much you trust older sketches vs. newer ones for the same moment</td><td>Bigger m = trust older sketches more, so smoother motion. Smaller or negative m = trust the newest sketch more, so quicker reaction to new camera views.</td></tr>
+      <tr><td><code class="inl">kl_weight</code> (β)<br><span style="font-size:12px;color:var(--muted)">default 10</span></td><td>How tightly the "style" variable z is kept near zero during training</td><td>Balances capturing variety across demos against keeping predictions clean and regularized.</td></tr>
+    </table>
+    </div>
+    <p style="font-size:14px;margin-bottom:4px">You set these as flags when you train in Chapter 8, for example:</p>
+    <div class="mathbox" style="text-align:left;font-size:13.5px">lerobot-train --policy.type=act --policy.chunk_size=100 --policy.kl_weight=10 …<br># to turn on temporal ensembling:<br>--policy.n_action_steps=1 --policy.temporal_ensemble_coeff=0.01</div>
+  </div>
+</section>
+
+<!-- 8 FULL LOOP + RECAP -->
+<section id="s8">
   <div class="slide-num">Wrap-up · The Whole Course</div>
   <h2>You've built the entire loop 🏁</h2>
   <p class="lead">Look how far the pieces connect — from a single motor to a robot that teaches itself:</p>
@@ -268,6 +343,10 @@
     <div data-q="2" data-a="0"><button class="quizopt">GPT classifies a next token; ACT regresses continuous motions</button><button class="quizopt">ACT has no training</button><button class="quizopt">GPT uses motors</button><button class="quizopt">They are identical</button></div></div>
   <div class="card" style="margin-top:14px"><p><b>Q4.</b> Where does ACT's training data come from?</p>
     <div data-q="3" data-a="3"><button class="quizopt">The internet</button><button class="quizopt">Random numbers</button><button class="quizopt">The motor datasheet</button><button class="quizopt">Your own recorded teleoperation demos</button></div></div>
+  <div class="card" style="margin-top:14px"><p><b>Q5.</b> To use temporal ensembling in LeRobot ACT, you must set…</p>
+    <div data-q="4" data-a="1"><button class="quizopt">kl_weight = 0</button><button class="quizopt">n_action_steps = 1, so a new chunk is predicted every step</button><button class="quizopt">chunk_size = 1</button><button class="quizopt">z = 1 during training</button></div></div>
+  <div class="card" style="margin-top:14px"><p><b>Q6.</b> When ACT runs on the real arm, its CVAE "style" variable z is…</p>
+    <div data-q="5" data-a="2"><button class="quizopt">Random every step</button><button class="quizopt">Picked by the human</button><button class="quizopt">Set to 0, so the policy is predictable</button><button class="quizopt">Equal to kl_weight</button></div></div>
 
   <div class="divider"></div>
   <details><summary>🔎 Why predict a whole “chunk” of actions at once?</summary><p>Predicting one tiny step at a time can get jittery and can drift off course. ACT predicts a short <b>chunk</b> — roughly the next second of motion — so the movement is smoother and more committed. It executes a few, looks again, and predicts the next chunk. (The "Chunking" in Action Chunking Transformer.)</p></details>
@@ -288,7 +367,7 @@
 <script>
 /* rail + progress */
 const secs=[...document.querySelectorAll('section')],rail=document.getElementById('rail');
-const labels=['Intro','Same loop','Seeing','Tokens','Text gen','Transformer','ACT','Recap'];
+const labels=['Intro','Same loop','Seeing','Tokens','Text gen','Transformer','ACT','Inside ACT','Recap'];
 secs.forEach((s,i)=>{const a=document.createElement('a');a.href='#'+s.id;a.title=labels[i]||s.id;rail.appendChild(a);});
 const dots=[...rail.children],bar=document.getElementById('topbar');
 function onScroll(){const y=window.scrollY,h=document.body.scrollHeight-window.innerHeight;bar.style.width=(100*y/h)+'%';
@@ -508,6 +587,30 @@ the robot repeats the task until it succeeds .`;
   document.getElementById('actPredict').onclick=predictAndAct;
   document.getElementById('actNew').onclick=newScene;
   drawArm(cur.sh,cur.el,1);
+})();
+
+/* ============ Part 7: temporal ensembling ============ */
+(function(){
+  // five predictions for the SAME future step, oldest (i=0) to newest (i=4)
+  const guesses=[2040,2046,2052,2096,2120];
+  const ago=['4 steps ago','3 steps ago','2 steps ago','1 step ago','just now'];
+  const s=document.getElementById('ensM');
+  function render(){
+    const m=+s.value;
+    const w=guesses.map((_,i)=>Math.exp(-m*i));const Z=w.reduce((a,b)=>a+b,0);const p=w.map(x=>x/Z);
+    const out=guesses.reduce((a,g,i)=>a+g*p[i],0);
+    const box=document.getElementById('ensBars');box.innerHTML='';
+    guesses.forEach((g,i)=>{const row=document.createElement('div');row.className='barrow';
+      row.innerHTML=`<div class="lab" style="width:96px">${ago[i]}</div><div class="track"><div class="fillb" style="width:${Math.round(p[i]*100)}%"></div></div><div class="pct" style="width:92px">${Math.round(p[i]*100)}% · ${g}</div>`;
+      box.appendChild(row);});
+    document.getElementById('ensMV').textContent=m.toFixed(2);
+    document.getElementById('ensOut').textContent=Math.round(out);
+    document.getElementById('ensNew').textContent=guesses[4];
+    document.getElementById('ensMsg').textContent = m>0.05?'🧊 Older guesses dominate: smooth and steady, but slow to follow the nudged part.'
+      : m<-0.05?'⚡ The newest guess dominates: quick to react, but small twitches pass straight through to the motors.'
+      : 'Close to equal weights. At the paper default m = 0.01 every guess counts almost the same.';
+  }
+  s.oninput=render;render();
 })();
 
 /* quiz */
