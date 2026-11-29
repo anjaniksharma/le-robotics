@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Chapter 10 · A Virtual Copy of Your Desk — Simulation &amp; Real-to-Sim</title>
+<style>
+  :root{
+    --bg:#071417;--bg2:#0d1622;--card:#122128;--card2:#162a33;--ink:#e8fbf8;--muted:#a9c7c6;--line:#24414a;
+    --acc:#2dd4bf;--lime:#a3e635;--cyan:#38bdf8;--pink:#f472b6;--amber:#fbbf24;--violet:#a78bfa;--red:#fb7185;--green:#34d399;
+    --shadow:0 18px 50px rgba(0,0,0,.45);--r:20px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;font-family:"Segoe UI",Roboto,-apple-system,system-ui,sans-serif;color:var(--ink);line-height:1.6;
+    background:radial-gradient(1200px 700px at 82% -10%,rgba(45,212,191,.14),transparent 60%),
+      radial-gradient(1000px 700px at -10% 110%,rgba(167,139,250,.13),transparent 55%),
+      linear-gradient(180deg,var(--bg),var(--bg2));background-attachment:fixed}
+  .rail{position:fixed;top:50%;right:18px;transform:translateY(-50%);z-index:50;display:flex;flex-direction:column;gap:12px}
+  .rail a{width:12px;height:12px;border-radius:50%;background:#2a4650;transition:.25s;display:block}
+  .rail a:hover{transform:scale(1.25)} .rail a.active{background:var(--acc);box-shadow:0 0 14px var(--acc)}
+  .topbar{position:fixed;top:0;left:0;right:0;height:5px;z-index:60;background:rgba(255,255,255,.06)}
+  .topbar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--acc),var(--violet));transition:width .15s}
+  section{max-width:1080px;margin:0 auto;padding:78px 26px 46px}
+  .slide-num{font-size:13px;letter-spacing:.22em;color:var(--acc);font-weight:700;text-transform:uppercase}
+  h1{font-size:clamp(30px,5vw,54px);line-height:1.1;margin:.25em 0 .3em;letter-spacing:-.02em}
+  h2{font-size:clamp(24px,3.4vw,36px);margin:.1em 0 .5em;letter-spacing:-.01em}
+  h3{font-size:20px;margin:.2em 0 .4em;color:#fff}
+  p,li{color:var(--muted);font-size:clamp(15px,1.7vw,17.5px)}
+  .lead{font-size:clamp(17px,2vw,21px);color:#dff5f2}
+  .acc{color:var(--acc)} .cyan{color:var(--cyan)} .amber{color:var(--amber)} .lime{color:var(--lime)} .violet{color:var(--violet)} .pink{color:var(--pink)} .green{color:var(--green)} .red{color:var(--red)}
+  b,strong{color:#fff}
+  .card{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:var(--r);padding:22px 24px;box-shadow:var(--shadow);min-width:0}
+  .grid{display:grid;gap:18px}.grid>*{min-width:0}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  @media(max-width:860px){.g2,.g3{grid-template-columns:1fr}}
+  .pill{display:inline-block;background:rgba(45,212,191,.12);color:var(--acc);border:1px solid rgba(45,212,191,.4);padding:4px 12px;border-radius:999px;font-size:13px;font-weight:600;margin:3px 4px 3px 0}
+  .kbd{font-family:ui-monospace,Menlo,monospace;background:#0b1a1f;border:1px solid var(--line);border-bottom-width:3px;border-radius:8px;padding:2px 9px;font-size:13px;color:#e8fbf8}
+  .divider{height:1px;background:linear-gradient(90deg,transparent,var(--line),transparent);margin:34px 0}
+  .callout{border-left:4px solid var(--acc);background:rgba(45,212,191,.07);padding:14px 18px;border-radius:0 12px 12px 0;margin:16px 0;color:var(--muted)}
+  .callout.q{border-color:var(--cyan);background:rgba(56,189,248,.08)}
+  .callout.warn{border-color:var(--amber);background:rgba(251,191,36,.08)}
+  .callout.robot{border-color:var(--lime);background:rgba(163,230,53,.07)}
+  .crumbs{color:#7f9fa0;font-size:13px;margin-bottom:6px}.crumbs a{color:#a9c7c6;text-decoration:none}
+  .hero{min-height:88vh;display:flex;flex-direction:column;justify-content:center}
+  .hero .big{background:linear-gradient(90deg,#fff 10%,var(--acc) 50%,var(--violet) 95%);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .scroll-hint{margin-top:38px;color:var(--muted);font-size:14px;display:flex;align-items:center;gap:10px}
+  .mouse{width:24px;height:38px;border:2px solid var(--muted);border-radius:14px;position:relative}
+  .mouse::before{content:"";position:absolute;left:50%;top:7px;width:4px;height:7px;border-radius:2px;background:var(--acc);transform:translateX(-50%);animation:wheel 1.4s infinite}
+  @keyframes wheel{0%{opacity:0;transform:translate(-50%,0)}40%{opacity:1}100%{opacity:0;transform:translate(-50%,12px)}}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:8px;border-radius:8px;background:#0b1a1f;outline:none;margin:10px 0}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--acc);border:3px solid #071417;box-shadow:0 0 0 2px var(--acc);cursor:pointer}
+  input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--acc);border:3px solid #071417;cursor:pointer}
+  .ctl-label{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:#d3ecea;font-weight:600}
+  .val{font-family:ui-monospace,Menlo,monospace;color:var(--acc)}
+  button{cursor:pointer;font-family:inherit}
+  .btn{background:var(--acc);color:#04201c;border:none;border-radius:10px;padding:10px 16px;font-weight:800;font-size:14px;text-decoration:none;display:inline-block}
+  .btn.ghost{background:transparent;color:var(--acc);border:1px solid var(--acc)}
+  .btn.sm{padding:7px 12px;font-size:13px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .stat{display:flex;flex-direction:column;gap:1px}.stat .n{font-size:24px;font-weight:800;font-family:ui-monospace,Menlo,monospace;color:#fff}.stat .l{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  code.inl{font-family:ui-monospace,Menlo,monospace;background:#0b1a1f;border:1px solid var(--line);border-radius:6px;padding:1px 7px;color:#e8fbf8;font-size:.9em;overflow-wrap:anywhere}
+  pre.code{font-family:ui-monospace,Menlo,monospace;font-size:13px;line-height:1.55;color:#dff5f2;background:#0b1a1f;border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0;overflow-x:auto;white-space:pre}
+  .code .c{color:#6f9393} .code .k{color:var(--acc)} .code .s{color:var(--amber)}
+  .chip{font-family:ui-monospace,Menlo,monospace;font-size:12px;background:#0b1a1f;border:1px solid var(--line);border-radius:6px;padding:2px 8px;color:#e8fbf8}
+  .tablewrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:14.5px}
+  th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top;color:var(--muted)}
+  td b{color:#fff}
+  th{color:var(--acc);font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+  canvas{display:block;border-radius:12px;background:#08151a;width:100%;height:auto}
+  .chk{display:flex;align-items:center;gap:8px;font-size:14px;color:#d3ecea;margin:4px 0;cursor:pointer}
+  .chk input{accent-color:var(--acc);width:16px;height:16px}
+  .flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;font-size:14px}
+  .flow .ar{color:var(--acc);font-weight:800}
+  .step{display:flex;gap:14px;align-items:flex-start;margin:10px 0}
+  .step .n{flex:0 0 32px;height:32px;border-radius:50%;background:rgba(45,212,191,.15);border:1px solid var(--acc);color:var(--acc);font-weight:800;display:flex;align-items:center;justify-content:center;font-family:ui-monospace,Menlo,monospace}
+  .step p{margin:2px 0}
+  details{background:#0b1a1f;border:1px solid var(--line);border-radius:12px;padding:2px 16px;margin:10px 0}
+  summary{cursor:pointer;padding:12px 0;font-weight:700;color:#fff}details[open] summary{color:var(--acc)}
+  .quizopt{display:block;width:100%;text-align:left;background:#0b1a1f;border:1px solid var(--line);color:var(--ink);padding:12px 16px;border-radius:10px;margin:8px 0;font-size:15px;transition:.15s}
+  .quizopt:hover{border-color:var(--acc)} .quizopt.right{background:rgba(52,211,153,.18);border-color:var(--green)} .quizopt.wrong{background:rgba(251,113,133,.16);border-color:var(--red)}
+  .tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;margin-right:4px}
+  .tag.ok{background:rgba(52,211,153,.15);color:var(--green)} .tag.no{background:rgba(251,113,133,.15);color:var(--red)} .tag.mid{background:rgba(251,191,36,.15);color:var(--amber)}
+  .foot{text-align:center;color:#7f9fa0;font-size:13px;padding:40px 20px 60px}.foot a{color:var(--cyan)}
+  @media(max-width:560px){section{padding:64px 16px 36px}.card{padding:18px 16px}.rail{right:6px}}
+</style>
+</head>
+<body>
+<div class="topbar"><i id="topbar"></i></div>
+<nav class="rail" id="rail"></nav>
+
+<!-- 0 HERO -->
+<section id="s0" class="hero">
+  <div class="crumbs"><a href="../chapter-09/index.html">← Chapter 9: From One Task to Many</a> · <a href="../index.html">⌂ Course home</a></div>
+  <div class="slide-num">LeRobot · SO-101 · Chapter 10</div>
+  <h1 class="big">A Virtual Copy of Your Desk</h1>
+  <p class="lead" style="max-width:800px">Every demo you've recorded so far cost you real minutes with the leader arm. What if you could build a <b class="acc">virtual SO-101</b>, standing on a virtual copy of <em>your</em> desk, seen by a virtual wrist camera and front camera, and let it practise thousands of times overnight? In this chapter we meet the physics simulator <b>MuJoCo</b>, look at what already exists, and design a way to turn 2–3 of your real episodes into a whole simulated training world.</p>
+  <div style="margin-top:22px">
+    <span class="pill">⚙️ Physics simulation (MuJoCo)</span>
+    <span class="pill">🔍 Existing SO-101 sims</span>
+    <span class="pill">🧱 Physics layer + visual layer</span>
+    <span class="pill">🎯 Camera fitting</span>
+    <span class="pill">🎲 Multiplying demos</span>
+  </div>
+  <div class="scroll-hint"><div class="mouse"></div> Scroll or use <span class="kbd">↓</span>/<span class="kbd">↑</span> to move through the lesson</div>
+</section>
+
+<!-- 1 WHY SIM -->
+<section id="s1">
+  <div class="slide-num">Part 1 · Why Simulate?</div>
+  <h2>Practising in a <span class="acc">virtual world</span></h2>
+  <div class="grid g2" style="align-items:start">
+    <div>
+      <p>In Chapters 7 and 8 you learned that ACT needs <b>lots of good demos</b>, and every one of them is you, the leader arm, and a few minutes of careful teleoperation. A simulator changes the maths:</p>
+      <ul>
+        <li><b>Cheap demos:</b> a computer can record thousands of episodes while you sleep.</li>
+        <li><b>Safe mistakes:</b> a virtual arm can crash into the table a million times. Nothing breaks.</li>
+        <li><b>Total control:</b> move the cube, change the light, swap the table colour, all from a config file.</li>
+        <li><b>Fair tests:</b> run the exact same 50 starting layouts for every policy you train.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">⚠️ The catch: the "reality gap"</h3>
+      <p style="font-size:15px">The ACT model you trained in Chapter 8 learned from <b>real</b> camera images: your desk, your lighting, your cube. A simulator's images look different, and the virtual arm's joint ranges won't exactly match your calibration from Chapter 3.</p>
+      <p style="font-size:15px">So you <b>can't just drop your real model into a simulator</b> and expect it to work. The normal loop is:</p>
+      <div class="flow" style="margin:10px 0">
+        <span class="chip">record demos in sim</span><span class="ar">→</span><span class="chip">train ACT</span><span class="ar">→</span><span class="chip">test in sim</span><span class="ar">→</span><span class="chip">try on real arm</span>
+      </div>
+      <p style="font-size:14px;margin-bottom:0">That last step is called <b>sim-to-real</b>, and the rest of this chapter is about making the sim look and behave enough like your desk that it works.</p>
+    </div>
+  </div>
+  <div class="callout robot">Nice detail: you can still drive the virtual arm with your <b>real leader arm</b> while recording in the sim. Your hands do the demo; the robot and the world are virtual.</div>
+</section>
+
+<!-- 2 MUJOCO -->
+<section id="s2">
+  <div class="slide-num">Part 2 · Meet MuJoCo</div>
+  <h2>A physics engine for <span class="acc">robots</span></h2>
+  <div class="grid g2" style="align-items:start">
+    <div>
+      <p><b class="acc">MuJoCo</b> (<b>Mu</b>lti-<b>Jo</b>int dynamics with <b>Co</b>ntact) is a free, open-source physics simulator built for robotics. You describe the robot and the world in a text file, and MuJoCo works out how everything moves, bumps, slides and gets grasped, one tiny time-step after another, often much faster than real time.</p>
+      <ul>
+        <li><b>Physics:</b> gravity, motors pushing joints, friction, and contact. Contact (things touching) is the hard part, and it's MuJoCo's speciality.</li>
+        <li><b>Cameras:</b> it renders what a virtual camera sees, like a wrist camera or a front camera. Those images are what ACT would see instead of webcam frames.</li>
+        <li><b>Viewer:</b> a 3D window to watch, drag objects and replay motions.</li>
+      </ul>
+      <p style="font-size:15px">It was created by Emo Todorov at the University of Washington. Google DeepMind bought it in 2021 and made it free and open source in 2022. A scene is written in an XML format called <b>MJCF</b>:</p>
+<pre class="code"><span class="c">&lt;!-- a small red cube that can fall and be pushed --&gt;</span>
+<span class="k">&lt;body</span> name=<span class="s">"cube"</span> pos=<span class="s">"0.25 0 0.02"</span><span class="k">&gt;</span>
+  <span class="k">&lt;freejoint/&gt;</span>
+  <span class="k">&lt;geom</span> type=<span class="s">"box"</span> size=<span class="s">"0.015 0.015 0.015"</span>
+        rgba=<span class="s">"1 0.3 0.3 1"</span> mass=<span class="s">"0.02"</span><span class="k">/&gt;</span>
+<span class="k">&lt;/body&gt;</span>
+<span class="c">&lt;!-- a fixed front camera looking at the desk --&gt;</span>
+<span class="k">&lt;camera</span> name=<span class="s">"front"</span> pos=<span class="s">"0.6 0 0.4"</span> xyaxes=<span class="s">"0 1 0 -0.5 0 1"</span><span class="k">/&gt;</span></pre>
+      <div class="callout q"><b>Your SO-101 already exists in MuJoCo.</b> Google DeepMind's <b>MuJoCo Menagerie</b> (a library of ready-made robot models) includes <code class="inl">robotstudio_so101</code>, an accurate SO-101 model with a wrist camera already mounted. On your Mac: <code class="inl">pip install mujoco</code>, and use <code class="inl">mjpython</code> instead of <code class="inl">python</code> to open the 3D viewer.</div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">⏱️ Try it: a simulator is just tiny steps</h3>
+      <p style="font-size:13.5px;margin-top:0">This mini-simulator drops a cube, then a gripper flicks it across the table. Every frame it does what MuJoCo does: apply forces, update speed, update position, check for contact, repeat.</p>
+      <canvas id="phyCv" width="380" height="210"></canvas>
+      <div class="ctl-label" style="margin-top:10px"><span>Table friction μ</span><span class="val" id="muV">0.30</span></div>
+      <input id="muS" type="range" min="0.05" max="1" step="0.05" value="0.3">
+      <div class="ctl-label"><span>Time-step size</span><span class="val" id="dtV">2 ms</span></div>
+      <input id="dtS" type="range" min="0" max="3" step="1" value="0">
+      <div class="row" style="margin-top:6px">
+        <button class="btn" id="phyGo">▶ Drop &amp; flick</button>
+        <div class="stat"><span class="n" id="phySteps">0</span><span class="l">physics steps</span></div>
+        <div class="stat"><span class="n" id="phySlide">0.0 cm</span><span class="l">slide distance</span></div>
+      </div>
+      <p style="font-size:13px;margin:8px 0 0" id="phyMsg">Press play. Then try a big time-step and watch what happens.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 3 WHAT EXISTS -->
+<section id="s3">
+  <div class="slide-num">Part 3 · Has Someone Built This?</div>
+  <h2>SO-101 simulators that <span class="acc">already exist</span></h2>
+  <p class="lead">Our wish list: an SO-101, a cube, a bowl, a <b>wrist camera</b> and a <b>front camera</b> that sees the whole scene, and a way to run a LeRobot ACT policy inside it. Here's what a search of the internet turned up (November 2026):</p>
+  <div class="card tablewrap" style="margin-top:8px">
+    <table>
+      <tr><th>Project</th><th>Scene</th><th>Cameras</th><th>Runs ACT in sim?</th><th>On a Mac?</th></tr>
+      <tr><td><b><a href="https://github.com/Juxi-Technology/so101-mujoco" style="color:var(--cyan)">Juxi-Technology/so101-mujoco</a></b></td><td>SO-101 in MuJoCo; cubes + a box ("put the cube in the box")</td><td>Wrist + overhead</td><td><span class="tag ok">yes</span> record, teleop, train, and <code class="inl">rollout.py --policy.path=…</code></td><td><span class="tag mid">probably</span> MuJoCo runs on macOS; not confirmed in its docs</td></tr>
+      <tr><td><b><a href="https://github.com/LightwheelAI/leisaac" style="color:var(--cyan)">LeIsaac</a></b> (LightwheelAI), linked from LeRobot's own docs</td><td>Isaac Sim tasks: oranges onto a plate, lift a cube, tidy a toy table</td><td>Wrist + front</td><td><span class="tag ok">yes</span> via LeRobot EnvHub, with SO-101 leader teleop</td><td><span class="tag no">no</span> needs an NVIDIA GPU + CUDA</td></tr>
+      <tr><td><b><a href="https://github.com/Catnip-harvest/video2sim-so101" style="color:var(--cyan)">video2sim-so101</a></b></td><td>Cube into a tray, built from one human video</td><td>Front + wrist</td><td><span class="tag mid">partly</span> ACT trained and tested in sim; no ready-made command</td><td><span class="tag no">poor fit</span> built for AMD GPU cloud servers</td></tr>
+      <tr><td><b><a href="https://github.com/aviadarn/so101-lerobot" style="color:var(--cyan)">aviadarn/so101-lerobot</a></b></td><td>MuJoCo pick-and-place with a scripted expert</td><td>—</td><td><span class="tag ok">yes</span> reports 68% success on unseen layouts</td><td>—</td></tr>
+      <tr><td><b>gym-hil</b> (built into LeRobot)</td><td>A Franka Panda arm picking a cube</td><td>—</td><td><span class="tag ok">yes</span></td><td><span class="tag ok">yes</span>, but it isn't an SO-101</td></tr>
+    </table>
+  </div>
+  <div class="grid g2" style="margin-top:16px">
+    <div class="callout"><b>Best starting point on a Mac:</b> Juxi's <code class="inl">so101-mujoco</code>. Swap its box for a bowl and add a front camera. It's a tiny community project (one commit when we checked), so expect some fixing.</div>
+    <div class="callout q"><b>Ready-made sim datasets</b> also exist on the Hugging Face Hub, for example <code class="inl">saibala29/so101_sim_pick_place</code> and <code class="inl">caspar/so101_pickplace_sim</code>, both with front and wrist cameras.</div>
+  </div>
+  <p>None of these is a copy of <em>your</em> desk, though. The rest of the chapter is about building one.</p>
+</section>
+
+<!-- 4 GENERATE VS RECONSTRUCT -->
+<section id="s4">
+  <div class="slide-num">Part 4 · Two Ways to Make a World</div>
+  <h2><span class="pink">Generate</span> it, or <span class="acc">rebuild</span> it?</h2>
+  <p class="lead">Modern vision AI can create realistic pictures from a few example photos. So why not just ask it to <em>generate</em> your desk?</p>
+  <div class="grid g2" style="margin-top:8px">
+    <div class="card">
+      <h3 style="margin-top:0">🎨 Generated world</h3>
+      <p style="font-size:15px">A generative model <b>paints plausible pixels</b>. It doesn't know the table is exactly 2 cm below the gripper, and it may draw the bowl a little differently every frame, or differently from each camera.</p>
+      <p style="font-size:15px">That's a real problem for you: your <b>front camera and wrist camera must agree</b> about where the cube is, and the wrist camera keeps moving.</p>
+      <p style="font-size:14px;margin-bottom:0"><span class="tag mid">use it for</span> adding variety on top of a sim (new textures, new lighting), guided by the sim's depth and object outlines so the geometry stays true. NVIDIA's <b>Cosmos-Transfer</b> works this way.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">🧱 Reconstructed world</h3>
+      <p style="font-size:15px">A reconstruction <b>rebuilds your room in 3D</b> from a video. The leading technique is <b class="acc">Gaussian splatting</b>: millions of tiny coloured, see-through blobs that together look like a photo from <em>any</em> angle.</p>
+      <p style="font-size:15px">Because it's real 3D, every camera sees the <b>same</b> world. Point the virtual wrist camera anywhere and the picture stays consistent.</p>
+      <p style="font-size:14px;margin-bottom:0"><span class="tag ok">use it for</span> the main visual world. A 1–2 minute phone video walking around your desk is enough input.</p>
+    </div>
+  </div>
+  <div class="callout warn"><b>Why not just use your training episodes?</b> Your front camera never moves, so 2–3 episodes only show one side of the room. You don't need what's behind the camera, but the wrist camera sees much more as it swings around. A quick phone sweep of the desk fills the gaps.</div>
+</section>
+
+<!-- 5 TWO LAYERS -->
+<section id="s5">
+  <div class="slide-num">Part 5 · The Big Trick</div>
+  <h2>A <span class="violet">physics layer</span> and a <span class="acc">visual layer</span></h2>
+  <div class="grid g2" style="align-items:start">
+    <div>
+      <p>Here's the key idea. The simulated world is really <b>two worlds stacked exactly on top of each other</b>:</p>
+      <div class="step"><span class="n">1</span><p><b class="violet">Physics layer (MuJoCo):</b> simple invisible shapes. A flat box for the table, a bowl mesh, a little box for the cube, the arm's links. This is what actually moves and collides.</p></div>
+      <div class="step"><span class="n">2</span><p><b class="acc">Visual layer (reconstruction):</b> the photo-real copy of your desk. It never collides with anything; it's only used to draw camera pictures.</p></div>
+      <div class="step"><span class="n">3</span><p><b>Shared coordinates:</b> both layers must use the same measuring system, centred on the arm's base. A printed <b>ArUco marker</b> (a QR-code-like square of known size) on the desk sets the scale and position.</p></div>
+      <p>Every simulation step: MuJoCo moves the arm and cube → their new positions move the matching 3D pieces in the visual layer → both cameras render a picture → the frame is saved.</p>
+      <div class="callout q"><b>Try it →</b> Turn the layers on and off. Then tick <b>"Misaligned"</b> to see what goes wrong when the layers don't share coordinates.</div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">🧅 Peel the layers apart</h3>
+      <canvas id="layCv" width="380" height="230"></canvas>
+      <div style="margin-top:10px">
+        <label class="chk"><input type="checkbox" id="lyVis" checked> Visual layer (your reconstructed desk)</label>
+        <label class="chk"><input type="checkbox" id="lyArm" checked> Rendered arm + cube</label>
+        <label class="chk"><input type="checkbox" id="lyPhy"> Physics layer (what MuJoCo "feels")</label>
+        <label class="chk"><input type="checkbox" id="lyMis"> Misaligned (no shared coordinates)</label>
+      </div>
+      <div class="row" style="margin-top:8px"><button class="btn sm" id="lyDrop">⬇ Drop the cube into the bowl</button></div>
+      <p style="font-size:13px;margin:8px 0 0" id="lyMsg">The picture and the physics line up, so the cube lands in the bowl you see.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 6 YOUR DESK -->
+<section id="s6">
+  <div class="slide-num">Part 6 · Building Your Desk's Twin</div>
+  <h2>From 2–3 episodes to a <span class="acc">virtual desk</span></h2>
+  <div class="grid g2" style="align-items:start">
+    <div>
+      <p>Here's a step-by-step plan that uses tools you already have, plus an AI model that can understand images.</p>
+      <div class="step"><span class="n">1</span><p><b>Scene extraction.</b> A script pulls frames from your dataset (e.g. <code class="inl">grab_cube_20260926_121936</code>). A vision-capable AI model looks at them and writes a <code class="inl">scene.yaml</code>: which objects are there, their sizes, rough positions, and where the light comes from. This is the part an AI is genuinely good at.</p></div>
+      <div class="step"><span class="n">2</span><p><b>Build the scene.</b> Turn <code class="inl">scene.yaml</code> into MJCF with the Menagerie SO-101, a cube and a bowl. Name the cameras <code class="inl">front</code> and <code class="inl">wrist</code> to match your real ones.</p></div>
+      <div class="step"><span class="n">3</span><p><b>Camera fitting.</b> Your episodes saved the arm's joint angles. Draw the virtual arm at those angles and nudge the virtual front camera until the drawn arm sits <em>exactly</em> on top of the real arm in the video. (Try it on the right!) The wrist camera already comes with the SO-101 model.</p></div>
+      <div class="step"><span class="n">4</span><p><b>Make it look right.</b> Start simple: photo textures on the table and background walls, plus one light matched to your room. Upgrade to Gaussian splatting later.</p></div>
+      <div class="step"><span class="n">5</span><p><b>Check it.</b> Replay one of your real episodes' joint angles in the sim and compare real and sim frames side by side. Tune cube friction and weight until the cube behaves the same.</p></div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">🎯 Try it: fit the virtual front camera</h3>
+      <p style="font-size:13.5px;margin-top:0">The faint <span style="color:#e9f3f2">white ghost</span> is the real arm as your front camera saw it. The <span class="acc">teal arm</span> is the virtual arm, drawn at the <b>same joint angles</b> from a virtual camera. Move the camera until they overlap.</p>
+      <canvas id="camCv" width="380" height="240"></canvas>
+      <div class="ctl-label" style="margin-top:8px"><span>Camera height</span><span class="val" id="chV"></span></div>
+      <input id="chS" type="range" min="0.15" max="0.65" step="0.005" value="0.25">
+      <div class="ctl-label"><span>Camera distance</span><span class="val" id="cdV"></span></div>
+      <input id="cdS" type="range" min="0.35" max="0.95" step="0.005" value="0.85">
+      <div class="ctl-label"><span>Camera turn (yaw)</span><span class="val" id="cyV"></span></div>
+      <input id="cyS" type="range" min="-40" max="40" step="0.5" value="22">
+      <div class="row">
+        <div class="stat"><span class="n" id="camErr">0</span><span class="l">average error (pixels)</span></div>
+        <button class="btn ghost sm" id="camPose">🔄 New arm pose</button>
+      </div>
+      <p style="font-size:13px;margin:8px 0 0" id="camMsg"></p>
+    </div>
+  </div>
+  <div class="callout warn"><b>What stays hard:</b> the cameras can't measure how heavy or slippery the cube is, so physics values are tuned by hand. And a reconstruction "bakes in" your room's lighting: the virtual arm won't cast a matching shadow unless you fake one. Changing lighting afterwards is still a research problem.</div>
+</section>
+
+<!-- 7 MULTIPLY -->
+<section id="s7">
+  <div class="slide-num">Part 7 · The Payoff</div>
+  <h2>Turning 3 demos into <span class="acc">hundreds</span></h2>
+  <div class="grid g2" style="align-items:start">
+    <div>
+      <h3>Idea 1 · Reuse your demos in new layouts</h3>
+      <p>Split each real demo into pieces: <span class="chip">reach</span> → <span class="chip">grasp</span> → <span class="chip">carry</span> → <span class="chip">release over bowl</span>. When the cube and bowl move to new spots, bend each piece to fit the new positions, replay it in the sim, and <b>keep only the runs that actually succeed</b>. This is the approach of a research system called <b>MimicGen</b>, and it can turn a handful of demos into hundreds.</p>
+      <h3>Idea 2 · Change the world on purpose</h3>
+      <p>A config file randomizes the scene for every episode: cube and bowl position, cube colour and size, light strength and direction, table texture, background, tiny camera shifts, and distractor objects. This is called <b>domain randomization</b>.</p>
+      <div class="callout robot"><b>Why randomizing helps:</b> if the policy has seen 50 different lightings and table colours in the sim, your real desk looks like "just one more variation". Variety matters more than a perfect copy.</div>
+<pre class="code"><span class="c"># randomize.yaml</span>
+<span class="k">cube:</span>   { x: [0.18, 0.30], y: [-0.08, 0.08], size_mm: [20, 30] }
+<span class="k">bowl:</span>   { x: [0.20, 0.32], y: [0.10, 0.18] }
+<span class="k">light:</span>  { intensity: [0.5, 1.3], azimuth_deg: [-60, 60] }
+<span class="k">table:</span>  { textures: [<span class="s">wood</span>, <span class="s">grey</span>, <span class="s">mat_green</span>] }
+<span class="k">camera_jitter_cm:</span> 1.0
+<span class="k">distractors:</span> [0, 2]</pre>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">🎲 Try it: the demo multiplier</h3>
+      <p style="font-size:13.5px;margin-top:0">Each press samples a new world from <code class="inl">randomize.yaml</code>, adapts one of your 3 real demos to it, and runs it in the "sim". Failed runs are thrown away.</p>
+      <canvas id="genCv" width="380" height="220"></canvas>
+      <div class="row" style="margin-top:10px">
+        <button class="btn" id="gen1">🎲 Generate 1</button>
+        <button class="btn ghost sm" id="gen50">⚡ Generate 50</button>
+        <button class="btn ghost sm" id="genReset">↺</button>
+      </div>
+      <div class="grid g3" style="gap:8px;margin-top:10px">
+        <div class="stat"><span class="n" id="gTried">0</span><span class="l">tried</span></div>
+        <div class="stat"><span class="n green" id="gKept">0</span><span class="l">kept</span></div>
+        <div class="stat"><span class="n" id="gFrames">0</span><span class="l">frames saved</span></div>
+      </div>
+      <p style="font-size:13px;margin:8px 0 0;font-family:ui-monospace,Menlo,monospace;overflow-wrap:anywhere" id="genMsg">Press generate.</p>
+    </div>
+  </div>
+  <p style="margin-top:14px">Every kept episode is saved with the <b>same keys</b> your real <code class="inl">lerobot-record</code> writes (front image, wrist image, joint state, action), so ACT trains on it exactly like the data from Chapter 7. It can't tell where the data came from, which is the whole point.</p>
+</section>
+
+<!-- 8 RESEARCH + MAC -->
+<section id="s8">
+  <div class="slide-num">Part 8 · Has This Been Done?</div>
+  <h2>Researchers are <span class="acc">already doing it</span></h2>
+  <div class="grid g2">
+    <div class="card">
+      <h3 style="margin-top:0">🧪 Real-to-sim-to-real</h3>
+      <ul style="padding-left:18px">
+        <li><b><a href="https://arxiv.org/abs/2409.10161" style="color:var(--cyan)">SplatSim</a></b> (CMU, 2024): exactly this chapter's idea. Physics in a simulator, pictures from Gaussian splatting, built from one video of the scene. Policies trained only in sim reached about <b>86%</b> success on the real robot, against 97.5% for policies trained on real data.</li>
+        <li><b><a href="https://arxiv.org/html/2510.20813v1" style="color:var(--cyan)">GSWorld</a></b> and <b><a href="https://arxiv.org/html/2411.11839v1" style="color:var(--cyan)">RoboGSim</a></b>: the same splat + physics recipe. GSWorld uses ArUco markers for scale and can replay a real robot's failures inside the twin.</li>
+        <li><b><a href="https://arxiv.org/abs/2505.09601" style="color:var(--cyan)">Real2Render2Real</a></b> (Berkeley / TRI, 2025): built training data from an object scan plus one human video. Data from a <b>single</b> demo matched 150 teleoperated demos.</li>
+        <li><b><a href="https://research.nvidia.com/labs/gear/dreamgen" style="color:var(--cyan)">DreamGen</a></b> (NVIDIA): the "generated world" route. A video model imagines new robot videos, and the actions are worked out afterwards. It was tested on the SO-100 arm, the SO-101's older sibling.</li>
+      </ul>
+      <p style="font-size:14px;margin-bottom:0">We couldn't find anyone who has published this for the SO-101 with LeRobot yet. You'd be one of the first. 🚀</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">💻 What works on your Mac</h3>
+      <div class="tablewrap">
+      <table>
+        <tr><th>Piece</th><th>Mac?</th></tr>
+        <tr><td><b>MuJoCo</b> + Menagerie SO-101</td><td><span class="tag ok">yes</span> <code class="inl">pip install mujoco</code>, viewer via <code class="inl">mjpython</code></td></tr>
+        <tr><td><b>Photo-textured background</b> + randomization</td><td><span class="tag ok">yes</span> an afternoon's work</td></tr>
+        <tr><td><b>Making a Gaussian splat</b></td><td><span class="tag mid">with help</span> most trainers need an NVIDIA GPU; iPhone apps like Scaniverse or Polycam, or a Mac-native trainer like Brush</td></tr>
+        <tr><td><b>Splat inside MuJoCo</b></td><td><span class="tag mid">fiddly</span> MuJoCo can't draw splats, so render the room and the arm separately and combine them</td></tr>
+        <tr><td><b>Isaac Sim / LeIsaac, Cosmos</b></td><td><span class="tag no">no</span> NVIDIA GPU needed</td></tr>
+      </table>
+      </div>
+      <div class="callout" style="margin-bottom:0"><b>Suggested path:</b> MuJoCo + photo backgrounds + randomization first. It already makes useful training data. Add splatting only if the policy struggles on the real arm.</div>
+    </div>
+  </div>
+</section>
+
+<!-- 9 RECAP -->
+<section id="s9">
+  <div class="slide-num">Wrap-up · Chapter 10</div>
+  <h2>Your desk, in a computer 🏁</h2>
+  <div class="card">
+    <div class="flow">
+      <span class="chip" style="color:var(--amber)">2–3 real episodes + phone video</span><span class="ar">→</span>
+      <span class="chip" style="color:var(--pink)">AI writes scene.yaml</span><span class="ar">→</span>
+      <span class="chip" style="color:var(--violet)">MuJoCo physics layer</span><span class="ar">+</span>
+      <span class="chip" style="color:var(--acc)">visual layer</span><span class="ar">→</span>
+      <span class="chip">fit cameras</span><span class="ar">→</span>
+      <span class="chip" style="color:var(--lime)">randomize &amp; multiply</span><span class="ar">→</span>
+      <span class="chip" style="color:var(--cyan)">train ACT (Ch 8)</span>
+    </div>
+  </div>
+  <ul style="margin-top:14px">
+    <li><b>MuJoCo</b> simulates physics in tiny time-steps; too big a step and the physics blows up.</li>
+    <li>A model trained on <b>real</b> images won't work in a sim as-is: record and train in the sim.</li>
+    <li><b>Generated</b> worlds paint pixels; <b>reconstructed</b> worlds (Gaussian splats) stay consistent across cameras.</li>
+    <li>The sim is a <b>physics layer</b> and a <b>visual layer</b> sharing one coordinate system.</li>
+    <li><b>Reusing demos</b> in new layouts plus <b>domain randomization</b> turns a few demos into hundreds.</li>
+  </ul>
+
+  <div class="divider"></div>
+  <h2>Quiz 🧠</h2>
+  <div class="card"><p><b>Q1.</b> You trained ACT on real camera images. What happens if you run it in a simulator unchanged?</p>
+    <div data-q="0" data-a="1"><button class="quizopt">It works perfectly, images are images</button><button class="quizopt">It probably fails: sim images and joint ranges don't match what it learned (the reality gap)</button><button class="quizopt">The simulator retrains it automatically</button><button class="quizopt">It only works with the wrist camera</button></div></div>
+  <div class="card" style="margin-top:14px"><p><b>Q2.</b> In the mini-simulator, why did a big time-step make the cube bounce wildly?</p>
+    <div data-q="1" data-a="2"><button class="quizopt">Gravity got stronger</button><button class="quizopt">The cube got lighter</button><button class="quizopt">Each step jumped too far, so the contact force overshot and the maths went unstable</button><button class="quizopt">Friction turned off</button></div></div>
+  <div class="card" style="margin-top:14px"><p><b>Q3.</b> Why is a 3D reconstruction better than a generated image for the main visual world?</p>
+    <div data-q="2" data-a="0"><button class="quizopt">The front and moving wrist camera always see the same, consistent world</button><button class="quizopt">It needs no input at all</button><button class="quizopt">It simulates friction</button><button class="quizopt">It's always faster</button></div></div>
+  <div class="card" style="margin-top:14px"><p><b>Q4.</b> What happens if the physics layer and visual layer don't share coordinates?</p>
+    <div data-q="3" data-a="3"><button class="quizopt">Nothing, they're independent</button><button class="quizopt">The sim runs slower</button><button class="quizopt">The cameras turn off</button><button class="quizopt">Objects collide where they aren't drawn, so the pictures lie about the physics</button></div></div>
+
+  <div class="divider"></div>
+  <details><summary>🔎 How does the camera-fitting demo actually work?</summary><p>It's a tiny "pinhole camera" model. Each joint of the arm is a 3D point; the camera turns it into a 2D pixel by dividing sideways and up-down distance by how far away it is (things further away look smaller). The error is the average pixel distance between where the real arm's joints appear and where the virtual camera draws them. Real calibration tools do the same thing, just with an automatic optimizer instead of sliders.</p></details>
+  <details><summary>🧪 Homework / going further</summary><p>1) Install MuJoCo (<code class="inl">pip install mujoco</code>) and open the Menagerie SO-101 with <code class="inl">mjpython -m mujoco.viewer</code>. Find the wrist camera in the viewer's camera list.<br>
+    2) Write your own <code class="inl">randomize.yaml</code> for your real desk. Which settings would make your real lighting look like "just one more variation"?<br>
+    3) Look at a frame from your <code class="inl">grab_cube</code> dataset. List every object an AI would need to put in <code class="inl">scene.yaml</code>, with a guess at its size in cm.<br>
+    4) Physics question: in the mini-simulator, does changing friction change how fast the cube <em>falls</em>? Why not?</p></details>
+  <p style="margin-top:18px;color:var(--muted)">More chapters ahead. Next frontier: actually building this twin. 🌅</p>
+</section>
+
+<nav style="max-width:1080px;margin:12px auto 0;padding:0 26px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+  <a class="btn ghost" href="../chapter-09/index.html">← Chapter 9</a>
+  <a class="btn ghost" href="../index.html">⌂ Course home</a>
+  <a class="btn" href="../live-demo/arm.html">🦾 Open the Digital Twin →</a>
+</nav>
+<div class="foot">Chapter 10 of the LeRobot SO-101 course · MuJoCo by Google DeepMind; SO-101 model from <a href="https://github.com/google-deepmind/mujoco_menagerie">MuJoCo Menagerie</a>. Simulator survey as of November 2026. The physics, layer, camera-fitting and demo-multiplier widgets are simplified illustrations, not MuJoCo itself.</div>
+
+<script>
+/* rail + progress */
+const secs=[...document.querySelectorAll('section')],rail=document.getElementById('rail');
+const labels=['Intro','Why sim','MuJoCo','What exists','Generate vs rebuild','Two layers','Your desk','Multiply','Research','Recap'];
+secs.forEach((s,i)=>{const a=document.createElement('a');a.href='#'+s.id;a.title=labels[i]||s.id;rail.appendChild(a);});
+const dots=[...rail.children],bar=document.getElementById('topbar');
+function curSec(){let cur=0;secs.forEach((s,i)=>{if(s.getBoundingClientRect().top<window.innerHeight*0.45)cur=i;});return cur;}
+function onScroll(){const h=document.body.scrollHeight-window.innerHeight;bar.style.width=(100*window.scrollY/Math.max(1,h))+'%';
+  const cur=curSec();dots.forEach((d,i)=>d.classList.toggle('active',i===cur));}
+window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+window.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;const cur=curSec();
+  if(e.key==='ArrowDown'||e.key==='PageDown'){e.preventDefault();secs[Math.min(cur+1,secs.length-1)].scrollIntoView({behavior:'smooth'});}
+  if(e.key==='ArrowUp'||e.key==='PageUp'){e.preventDefault();secs[Math.max(cur-1,0)].scrollIntoView({behavior:'smooth'});}});
+function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+
+/* ============ Part 2: mini physics stepper ============ */
+(function(){
+  const cv=document.getElementById('phyCv'),ctx=cv.getContext('2d');
+  const W=cv.width,H=cv.height,TABLE=175,S=600,HALF=0.015;      // px per metre, cube half-size (m)
+  const DTS=[0.002,0.01,0.02,0.04],G=9.81,K=4000,C=40;            // contact spring (per kg) + damping
+  let st=null,raf=null,steps=0;
+  const muS=document.getElementById('muS'),dtS=document.getElementById('dtS');
+  function label(){document.getElementById('muV').textContent=(+muS.value).toFixed(2);
+    document.getElementById('dtV').textContent=Math.round(DTS[+dtS.value]*1000)+' ms';}
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle='#0f2228';ctx.fillRect(0,TABLE,W,H-TABLE);
+    ctx.strokeStyle='#24414a';ctx.beginPath();ctx.moveTo(0,TABLE);ctx.lineTo(W,TABLE);ctx.stroke();
+    ctx.fillStyle='#7f9fa0';ctx.font='11px ui-monospace,Menlo,monospace';ctx.textAlign='left';
+    ctx.fillText('table (contact surface)',8,TABLE+16);
+    if(!st)return;
+    const px=40+st.x*S,py=TABLE-(st.y+HALF)*S,sz=HALF*2*S;
+    if(st.flick>0){ctx.strokeStyle='#a78bfa';ctx.lineWidth=6;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(px-40,py-6);ctx.lineTo(px-sz/2-4,py);ctx.stroke();}
+    ctx.fillStyle=st.boom?'#fbbf24':'#fb7185';ctx.fillRect(px-sz/2,py-sz/2,sz,sz);
+    ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.strokeRect(px-sz/2,py-sz/2,sz,sz);
+    if(st.landed){ctx.strokeStyle='rgba(45,212,191,.6)';ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(40+st.x0*S,TABLE+4);ctx.lineTo(px,TABLE+4);ctx.stroke();ctx.setLineDash([]);}
+    ctx.fillStyle='#a9c7c6';ctx.textAlign='right';ctx.fillText('t = '+st.t.toFixed(2)+' s',W-8,18);
+  }
+  function step(dt){
+    const mu=+muS.value;
+    // forces (per kg): gravity + contact spring/damper when penetrating
+    let ay=-G;const pen=-st.y;let contact=pen>0;
+    if(contact)ay+=K*pen-C*st.vy;
+    let ax=0;
+    if(contact&&Math.abs(st.vx)>1e-4){const n=Math.max(0,K*pen-C*st.vy);ax=-Math.sign(st.vx)*Math.min(mu*n,Math.abs(st.vx)/dt);}
+    else if(contact)st.vx=0;
+    st.vy+=ay*dt;st.vx+=ax*dt;            // semi-implicit Euler: update speed first…
+    st.y+=st.vy*dt;st.x+=st.vx*dt;         // …then position
+    st.t+=dt;steps++;
+    if(contact&&!st.landed&&Math.abs(st.vy)<0.05){st.landed=true;}
+    if(st.landed&&!st.flicked){st.flicked=true;st.flick=0.12;st.vx=0.6;st.x0=st.x;}
+    if(st.flick>0)st.flick-=dt;
+    if(Math.abs(st.y)>0.6||!isFinite(st.y)){st.boom=true;}
+  }
+  function loop(){
+    const dt=DTS[+dtS.value];const per=Math.max(1,Math.round((1/60)/dt));
+    for(let i=0;i<per&&!st.boom;i++)step(dt);
+    document.getElementById('phySteps').textContent=steps;
+    const slide=st.flicked?Math.max(0,(st.x-st.x0)*100):0;
+    document.getElementById('phySlide').textContent=slide.toFixed(1)+' cm';
+    if(st.boom){st.y=Math.max(-0.02,Math.min(0.3,st.y));draw();
+      document.getElementById('phyMsg').innerHTML='💥 <b>Unstable!</b> Each step jumped so far that the contact force overshot. Real simulators use tiny steps (MuJoCo defaults to 2 ms) for exactly this reason.';return;}
+    draw();
+    const done=st.flicked&&Math.abs(st.vx)<1e-3&&st.t>0.6;
+    if(done||st.t>4){
+      const theory=0.36/(2*(+muS.value)*G)*100;
+      document.getElementById('phyMsg').innerHTML=`✅ Stable. Slid ${slide.toFixed(1)} cm (the textbook formula v²/2μg says ${theory.toFixed(1)} cm). More friction → shorter slide.`;return;}
+    raf=requestAnimationFrame(loop);
+  }
+  function go(){cancelAnimationFrame(raf);steps=0;st={x:0.05,y:0.22,vx:0,vy:0,t:0,landed:false,flicked:false,flick:0,boom:false,x0:0.05};
+    document.getElementById('phyMsg').textContent='Stepping… gravity pulls the cube down, a contact force pushes back when it touches the table.';loop();}
+  muS.oninput=label;dtS.oninput=label;document.getElementById('phyGo').onclick=go;
+  label();st={x:0.05,y:0.22,vx:0,vy:0,t:0,landed:false,flicked:false,flick:0,boom:false,x0:0.05};draw();
+})();
+
+/* ============ Part 5: physics layer + visual layer ============ */
+(function(){
+  const cv=document.getElementById('layCv'),ctx=cv.getContext('2d'),W=cv.width,H=cv.height;
+  const vis=document.getElementById('lyVis'),arm=document.getElementById('lyArm'),phy=document.getElementById('lyPhy'),mis=document.getElementById('lyMis');
+  const TY=170;                       // table top (px) in the physics layer
+  const bowlP={x:270,w:76,h:28};      // physics bowl
+  let cube={x:270,y:60,vy:0,falling:false,landedY:null};
+  function off(){return mis.checked?{x:-46,y:10}:{x:0,y:0};}
+  function drawVisual(o){
+    // wall with soft window light
+    const g=ctx.createLinearGradient(0,0,W,0);g.addColorStop(0,'#3b3f47');g.addColorStop(.6,'#5a5f66');g.addColorStop(1,'#6e6a62');
+    ctx.fillStyle=g;ctx.fillRect(0,0,W,TY+o.y);
+    const lg=ctx.createRadialGradient(W-60,30,10,W-60,30,170);lg.addColorStop(0,'rgba(255,240,210,.35)');lg.addColorStop(1,'rgba(255,240,210,0)');
+    ctx.fillStyle=lg;ctx.fillRect(0,0,W,TY+o.y);
+    ctx.fillStyle='rgba(30,32,36,.5)';ctx.fillRect(24+o.x,22+o.y,64,90);ctx.fillStyle='rgba(120,140,110,.5)';ctx.fillRect(28+o.x,26+o.y,56,82); // poster
+    // wooden table
+    ctx.fillStyle='#8a6a4a';ctx.fillRect(0,TY+o.y,W,H-TY-o.y);
+    ctx.strokeStyle='rgba(60,40,25,.35)';ctx.lineWidth=1;
+    for(let i=0;i<8;i++){ctx.beginPath();ctx.moveTo(0,TY+o.y+6+i*8);ctx.bezierCurveTo(120,TY+o.y+2+i*8,240,TY+o.y+12+i*8,W,TY+o.y+5+i*8);ctx.stroke();}
+    // photo bowl (where the bowl LOOKS like it is)
+    const bx=bowlP.x+o.x,by=TY+o.y;
+    ctx.fillStyle='#d8d4cc';ctx.beginPath();ctx.ellipse(bx,by-bowlP.h,bowlP.w/2,9,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#bdb8ae';ctx.beginPath();ctx.moveTo(bx-bowlP.w/2,by-bowlP.h);ctx.quadraticCurveTo(bx,by+16,bx+bowlP.w/2,by-bowlP.h);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#6b665e';ctx.beginPath();ctx.ellipse(bx,by-bowlP.h,bowlP.w/2-5,6,0,0,Math.PI*2);ctx.fill();
+  }
+  function drawArmAndCube(){
+    const base={x:70,y:TY},j1={x:120,y:78},j2={x:228,y:46},tip={x:cube.falling||cube.landedY?255:262,y:56};
+    ctx.lineCap='round';
+    ctx.strokeStyle='#e7e3da';ctx.lineWidth=13;ctx.beginPath();ctx.moveTo(base.x,base.y);ctx.lineTo(j1.x,j1.y);ctx.stroke();
+    ctx.strokeStyle='#f1eee7';ctx.lineWidth=10;ctx.beginPath();ctx.moveTo(j1.x,j1.y);ctx.lineTo(j2.x,j2.y);ctx.stroke();
+    ctx.strokeStyle='#222';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(j2.x,j2.y);ctx.lineTo(j2.x+22,j2.y+8);ctx.moveTo(j2.x,j2.y);ctx.lineTo(j2.x+18,j2.y+16);ctx.stroke();
+    ctx.fillStyle='#e7e3da';ctx.fillRect(base.x-18,base.y-10,36,10);
+    ctx.fillStyle='#ef4444';ctx.fillRect(cube.x-9,cube.y-9,18,18);ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=1;ctx.strokeRect(cube.x-9,cube.y-9,18,18);
+  }
+  function drawPhysics(){
+    ctx.save();ctx.strokeStyle='#a78bfa';ctx.lineWidth=2;ctx.setLineDash([6,4]);
+    ctx.strokeRect(2,TY,W-4,H-TY-2);                                     // table box
+    ctx.beginPath();ctx.moveTo(bowlP.x-bowlP.w/2,TY-bowlP.h);ctx.lineTo(bowlP.x-bowlP.w/2+10,TY);ctx.lineTo(bowlP.x+bowlP.w/2-10,TY);ctx.lineTo(bowlP.x+bowlP.w/2,TY-bowlP.h);ctx.stroke(); // bowl
+    ctx.strokeRect(cube.x-9,cube.y-9,18,18);                              // cube box
+    ctx.beginPath();ctx.moveTo(70,TY);ctx.lineTo(120,78);ctx.lineTo(228,46);ctx.stroke(); // arm capsules
+    ctx.restore();
+    ctx.fillStyle='#c4b5fd';ctx.font='11px ui-monospace,Menlo,monospace';ctx.textAlign='right';ctx.fillText('physics layer',W-10,H-10);
+  }
+  function draw(){
+    ctx.clearRect(0,0,W,H);ctx.fillStyle='#08151a';ctx.fillRect(0,0,W,H);
+    const o=off();
+    if(vis.checked)drawVisual(o);
+    if(arm.checked)drawArmAndCube();
+    if(phy.checked)drawPhysics();
+    if(!vis.checked&&!arm.checked&&!phy.checked){ctx.fillStyle='#7f9fa0';ctx.font='13px sans-serif';ctx.textAlign='center';ctx.fillText('all layers hidden',W/2,H/2);}
+  }
+  let raf=null;
+  function drop(){
+    cancelAnimationFrame(raf);cube={x:262,y:62,vy:0,falling:true,landedY:null};
+    const floor=TY-bowlP.h+18;                                            // inside the physics bowl
+    (function tick(){cube.vy+=0.5;cube.y+=cube.vy;
+      if(cube.y>=floor){cube.y=floor;cube.falling=false;cube.landedY=floor;draw();report();return;}
+      draw();raf=requestAnimationFrame(tick);})();
+  }
+  function report(){
+    const m=document.getElementById('lyMsg');
+    if(mis.checked)m.innerHTML='❌ The physics says "in the bowl", but the picture shows the bowl somewhere else. The camera images would <b>lie</b> about what happened, and ACT would learn nonsense.';
+    else m.innerHTML='✅ Physics and picture agree: the cube lands in the bowl you see. That only works because both layers share one coordinate system.';
+  }
+  [vis,arm,phy].forEach(c=>c.onchange=draw);
+  mis.onchange=()=>{draw();report();};
+  document.getElementById('lyDrop').onclick=drop;
+  draw();
+})();
+
+/* ============ Part 6: camera fitting ============ */
+(function(){
+  const cv=document.getElementById('camCv'),ctx=cv.getContext('2d'),W=cv.width,H=cv.height,F=520;
+  const TRUE={h:0.42,d:0.62,yaw:-8};
+  const hS=document.getElementById('chS'),dS=document.getElementById('cdS'),yS=document.getElementById('cyS');
+  let pose;
+  // the arm reaches sideways across the camera's view (pan ≈ 90°) so it's seen in profile
+  function newPose(){pose={pan:Math.PI/2+(Math.random()-.5)*0.9,lift:-0.3-Math.random()*0.9,elbow:0.6+Math.random()*1.2,wrist:(Math.random()-.5)*1.2,grip:Math.random()};}
+  // forward kinematics: SO-101-ish link lengths (m), arm base at origin, z up
+  function fk(p){
+    const L0=0.06,L1=0.116,L2=0.135,L3=0.10;
+    const pts=[[0,0,0],[0,0,L0]];
+    let a=Math.PI/2+p.lift,r=0,z=L0;
+    r+=L1*Math.cos(a);z+=L1*Math.sin(a);pts.push([r,0,z]);
+    a-=p.elbow;r+=L2*Math.cos(a);z+=L2*Math.sin(a);pts.push([r,0,z]);
+    a-=p.wrist+0.4;r+=L3*Math.cos(a);z+=L3*Math.sin(a);pts.push([r,0,z]);
+    return pts.map(([x,y,zz])=>[x*Math.cos(p.pan)-y*Math.sin(p.pan),x*Math.sin(p.pan)+y*Math.cos(p.pan),zz]);
+  }
+  // pinhole camera on a circle in front of the arm, looking at a point above the base
+  function project(pts,cam){
+    const yaw=cam.yaw*Math.PI/180;
+    const C=[cam.d*Math.cos(yaw),cam.d*Math.sin(yaw),cam.h],T=[0,0.12,0.12];
+    let f=[T[0]-C[0],T[1]-C[1],T[2]-C[2]];const n=Math.hypot(...f);f=f.map(v=>v/n);
+    let rgt=[f[1],-f[0],0];const rn=Math.hypot(...rgt);rgt=rgt.map(v=>v/rn);
+    const up=[rgt[1]*f[2]-rgt[2]*f[1],rgt[2]*f[0]-rgt[0]*f[2],rgt[0]*f[1]-rgt[1]*f[0]];
+    return pts.map(P=>{const v=[P[0]-C[0],P[1]-C[1],P[2]-C[2]];
+      const x=v[0]*rgt[0]+v[1]*rgt[1]+v[2]*rgt[2],y=v[0]*up[0]+v[1]*up[1]+v[2]*up[2],z=Math.max(0.08,v[0]*f[0]+v[1]*f[1]+v[2]*f[2]);
+      return [W/2+F*x/z,H/2-F*y/z];});
+  }
+  function drawArm(p2,color,width,alpha){
+    ctx.globalAlpha=alpha;ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.beginPath();p2.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.stroke();
+    ctx.fillStyle=color;p2.forEach(q=>{ctx.beginPath();ctx.arc(q[0],q[1],width*0.55,0,7);ctx.fill();});
+    ctx.globalAlpha=1;
+  }
+  function drawTable(cam,color){
+    const corners=[[-0.15,-0.1,0],[0.15,-0.1,0],[0.15,0.4,0],[-0.15,0.4,0]];const c2=project(corners,cam);
+    ctx.strokeStyle=color;ctx.lineWidth=1;ctx.beginPath();c2.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.closePath();ctx.stroke();
+  }
+  function render(){
+    const cam={h:+hS.value,d:+dS.value,yaw:+yS.value};
+    document.getElementById('chV').textContent=(cam.h*100).toFixed(0)+' cm';
+    document.getElementById('cdV').textContent=(cam.d*100).toFixed(0)+' cm';
+    document.getElementById('cyV').textContent=cam.yaw.toFixed(1)+'°';
+    const pts=fk(pose),real=project(pts,TRUE),sim=project(pts,cam);
+    ctx.clearRect(0,0,W,H);
+    const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#1a2a30');g.addColorStop(1,'#2a2622');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+    drawTable(TRUE,'rgba(233,243,242,.25)');drawTable(cam,'rgba(45,212,191,.35)');
+    drawArm(real,'#e9f3f2',14,0.28);
+    drawArm(sim,'#2dd4bf',5,1);
+    ctx.fillStyle='#a9c7c6';ctx.font='11px ui-monospace,Menlo,monospace';ctx.textAlign='left';ctx.fillText('front camera frame',8,16);
+    const err=real.reduce((a,q,i)=>a+Math.hypot(q[0]-sim[i][0],q[1]-sim[i][1]),0)/real.length;
+    document.getElementById('camErr').textContent=err.toFixed(1);
+    document.getElementById('camMsg').innerHTML=err<3?'🎯 <b>Locked on!</b> The virtual camera now matches the real one. New pose: it should still line up, because the camera, not the arm, was what you fixed.'
+      :err<15?'Close. Fine-tune one slider at a time.':'Far off. Start with the camera turn, then height, then distance.';
+  }
+  [hS,dS,yS].forEach(s=>s.oninput=render);
+  document.getElementById('camPose').onclick=()=>{newPose();render();};
+  newPose();render();
+})();
+
+/* ============ Part 7: demo multiplier ============ */
+(function(){
+  const cv=document.getElementById('genCv'),ctx=cv.getContext('2d'),W=cv.width,H=cv.height;
+  const TEX={wood:['#8a6a4a','#6f553b'],grey:['#6b7280','#565c66'],mat_green:['#2f6b4a','#255a3d']};
+  const rnd=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.floor(Math.random()*a.length)];
+  let tried=0,kept=0,frames=0,last=null;
+  function sample(){
+    return {cx:rnd(0.18,0.30),cy:rnd(-0.08,0.08),size:Math.round(rnd(20,30)),
+      bx:rnd(0.20,0.32),by:rnd(0.10,0.18),light:rnd(0.5,1.3),az:Math.round(rnd(-60,60)),
+      tex:pick(Object.keys(TEX)),hue:Math.round(rnd(0,360)),distractors:Math.floor(rnd(0,3)),demo:1+Math.floor(Math.random()*3)};
+  }
+  function succeeds(s){
+    // harder when cube is far from the arm or close to the bowl, when it's small, or with clutter
+    const reach=Math.hypot(s.cx,s.cy),gap=Math.hypot(s.cx-s.bx,s.cy-s.by);
+    let p=0.9-Math.max(0,reach-0.28)*4-(gap<0.08?0.35:0)-(s.size<23?0.12:0)-s.distractors*0.06;
+    return Math.random()<Math.max(0.05,p);
+  }
+  // top-down view: metres → px
+  const X=y=>W/2+y*900,Y=x=>H-18-x*560;
+  function draw(s,ok){
+    ctx.clearRect(0,0,W,H);
+    const t=TEX[s.tex];ctx.fillStyle=t[0];ctx.fillRect(0,0,W,H);
+    ctx.strokeStyle=t[1];for(let i=0;i<W;i+=14){ctx.beginPath();ctx.moveTo(i,0);ctx.lineTo(i+6,H);ctx.stroke();}
+    // light: brighter on the side it comes from
+    const ang=s.az*Math.PI/180,lx=W/2+Math.sin(ang)*W*0.6,ly=-20;
+    const lg=ctx.createRadialGradient(lx,ly,10,lx,ly,W*0.9);lg.addColorStop(0,`rgba(255,245,220,${0.32*s.light})`);lg.addColorStop(1,`rgba(0,0,0,${0.45*(1.4-s.light)})`);
+    ctx.fillStyle=lg;ctx.fillRect(0,0,W,H);
+    // distractors
+    for(let i=0;i<s.distractors;i++){ctx.fillStyle=pick(['#60a5fa','#fbbf24','#a78bfa']);ctx.beginPath();ctx.arc(X(rnd(-0.18,0.18)),Y(rnd(0.08,0.32)),7,0,7);ctx.fill();}
+    // bowl
+    ctx.fillStyle='#e5e1d8';ctx.beginPath();ctx.arc(X(s.by),Y(s.bx),26,0,7);ctx.fill();ctx.fillStyle='#9b968d';ctx.beginPath();ctx.arc(X(s.by),Y(s.bx),18,0,7);ctx.fill();
+    // arm base + planned path
+    const base=[X(0),Y(0)];ctx.fillStyle='#e7e3da';ctx.beginPath();ctx.arc(base[0],base[1],12,0,7);ctx.fill();
+    ctx.strokeStyle=ok?'rgba(52,211,153,.95)':'rgba(251,113,133,.95)';ctx.lineWidth=2.5;ctx.setLineDash([6,4]);
+    ctx.beginPath();ctx.moveTo(base[0],base[1]-10);ctx.quadraticCurveTo(X(s.cy)-30,Y(s.cx)+20,X(s.cy),Y(s.cx));
+    ctx.quadraticCurveTo((X(s.cy)+X(s.by))/2,Math.min(Y(s.cx),Y(s.bx))-30,X(s.by),Y(s.bx));ctx.stroke();ctx.setLineDash([]);
+    // cube (colour randomized)
+    const sz=s.size*0.55;ctx.fillStyle=`hsl(${s.hue} 75% 55%)`;ctx.fillRect(X(s.cy)-sz/2,Y(s.cx)-sz/2,sz,sz);ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.strokeRect(X(s.cy)-sz/2,Y(s.cx)-sz/2,sz,sz);
+    ctx.fillStyle='rgba(0,0,0,.55)';rr(ctx,6,6,ok?92:104,22,6);ctx.fill();
+    ctx.fillStyle=ok?'#34d399':'#fb7185';ctx.font='bold 12px ui-monospace,Menlo,monospace';ctx.textAlign='left';ctx.fillText(ok?'✓ KEPT':'✗ DISCARD',14,21);
+    ctx.fillStyle='rgba(255,255,255,.75)';ctx.font='10px ui-monospace,Menlo,monospace';ctx.textAlign='right';ctx.fillText('top-down view · from demo #'+s.demo,W-8,H-6);
+  }
+  function stats(){document.getElementById('gTried').textContent=tried;document.getElementById('gKept').textContent=kept;
+    document.getElementById('gFrames').textContent=frames.toLocaleString();}
+  function one(){
+    const s=sample(),ok=succeeds(s);tried++;if(ok){kept++;frames+=Math.round(rnd(380,520));}
+    last={s,ok};return last;
+  }
+  function show(){const {s,ok}=last;draw(s,ok);stats();
+    document.getElementById('genMsg').textContent=`cube=(${s.cx.toFixed(2)}, ${s.cy.toFixed(2)}) ${s.size}mm · bowl=(${s.bx.toFixed(2)}, ${s.by.toFixed(2)}) · light=${s.light.toFixed(2)} @ ${s.az}° · table=${s.tex} · distractors=${s.distractors}`;}
+  document.getElementById('gen1').onclick=()=>{one();show();};
+  document.getElementById('gen50').onclick=()=>{for(let i=0;i<50;i++)one();show();
+    document.getElementById('genMsg').textContent+=`  →  ${kept} of ${tried} kept so far (${Math.round(100*kept/tried)}%)`;};
+  document.getElementById('genReset').onclick=()=>{tried=kept=frames=0;stats();ctx.clearRect(0,0,W,H);document.getElementById('genMsg').textContent='Press generate.';};
+  ctx.fillStyle='#7f9fa0';ctx.font='13px sans-serif';ctx.textAlign='center';ctx.fillText('press 🎲 to sample a new world',W/2,H/2);
+})();
+
+/* quiz */
+document.querySelectorAll('[data-q]').forEach(group=>{
+  const ans=+group.dataset.a,opts=[...group.querySelectorAll('.quizopt')];
+  opts.forEach((b,i)=>b.onclick=()=>{opts.forEach(o=>o.classList.remove('right','wrong'));
+    if(i===ans)b.classList.add('right');else{b.classList.add('wrong');opts[ans].classList.add('right');}});
+});
+</script>
+</body>
+</html>

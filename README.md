@@ -19,6 +19,7 @@ offline — just open `index.html`.
 | 7 | **Collecting Good Data** | Cameras, fps, lighting & episodes; running a `lerobot-record` session (keys, configs, where it saves), viewing episodes with `lerobot-dataset-viz`; a live good-vs-bad data auditor | [chapter-07](chapter-07/index.html) |
 | 8 | **Training & Running** | The loss curve, checkpoints, pushing the dataset to the Hub, training on HF Jobs, live loss in Weights & Biases, and deploying ACT on the arm | [chapter-08](chapter-08/index.html) |
 | 9 | **From One Task to Many** | Language-conditioned policies (VLAs): fine-tuning SmolVLA + a live instruction → action demo | [chapter-09](chapter-09/index.html) |
+| 10 | **A Virtual Copy of Your Desk** | Simulation & real-to-sim: MuJoCo, existing SO-101 sims, physics + visual layers, camera fitting, and multiplying a few demos with domain randomization | [chapter-10](chapter-10/index.html) |
 
 ## Live hardware demos (`live-demo/`)
 Drive a **real STS3215 motor** — or a simulated one if none is plugged in — straight
