@@ -101,6 +101,7 @@
     <span class="pill">🧱 Physics layer + visual layer</span>
     <span class="pill">🎯 Camera fitting</span>
     <span class="pill">🎲 Multiplying demos</span>
+    <span class="pill">🔥 Teaching where to look</span>
   </div>
   <div class="scroll-hint"><div class="mouse"></div> Scroll or use <span class="kbd">↓</span>/<span class="kbd">↑</span> to move through the lesson</div>
 </section>
@@ -349,8 +350,91 @@
   </div>
 </section>
 
-<!-- 9 RECAP -->
+<!-- 9 WHERE TO LOOK -->
 <section id="s9">
+  <div class="slide-num">Part 9 · Teaching the Robot Where to Look</div>
+  <h2>Ignore the desk, watch the <span class="acc">cube</span></h2>
+  <p class="lead">Here's a shortcut idea: use only <b>fixed cameras</b> (top, side, front), so the background never changes. Then one photo per camera is the whole backdrop, and the simulated arm, cube and bowl are drawn on top. But can the model learn to <b>ignore</b> that backdrop and focus only on what matters for the task?</p>
+  <div class="grid g2" style="margin-top:8px">
+    <div class="card">
+      <h3 style="margin-top:0">✂️ Route A: cut it out</h3>
+      <p style="font-size:15px">Erase the background <b>before</b> the image reaches the model. On the real robot, a segmentation model such as SAM 2 outlines the cube and bowl in every frame. In the sim, MuJoCo draws perfect masks for free. Both worlds then show the model the same thing: a few coloured shapes on black.</p>
+      <p style="font-size:14px;margin-bottom:0"><span class="tag ok">strong</span> <span class="tag mid">cost</span> a segmentation model must run live on the robot, and SAM 2 may not keep up with 30 fps on a Mac.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">🎯 Route B: teach it to focus</h3>
+      <p style="font-size:15px">Keep the raw image, but add extra lessons <b>during training</b> that steer the model's attention onto the cube, bowl and gripper. Once trained, the robot runs on plain camera images with <b>no segmentation at all</b>.</p>
+      <p style="font-size:14px;margin-bottom:0"><span class="tag ok">bonus</span> in the sim, every extra training label (object positions, masks) comes free from MuJoCo. This part is about Route B.</p>
+    </div>
+  </div>
+  <div class="callout warn"><b>A model won't ignore the background by itself.</b> Neural networks grab whatever pattern predicts the answer: a shadow, a mark on the desk, the light from a window. If the lamp happened to be on in every good demo, the model may learn "lamp on → reach". You have to <em>give</em> it a reason to look at the right things.</div>
+
+  <div class="grid g2" style="align-items:start;margin-top:18px">
+    <div>
+      <h3>ACT already has attention, it's just unguided</h3>
+      <p>ACT's ResNet chops each camera image into a grid of patches, about <b>15 × 20</b> for a 480 × 640 frame. The Transformer (Chapter 6) then decides how much <b>attention</b> to pay to each patch. Nothing tells it which patches matter. Here are five ways to steer it, simplest first:</p>
+      <div class="step"><span class="n">1</span><p><b>A side question: "where is the cube?"</b> Add a small extra output head that must guess the cube's and bowl's positions from the image features. To answer, the features <em>must</em> encode the objects. At run time you just ignore that head. <span class="tag ok">first pick</span></p></div>
+      <div class="step"><span class="n">2</span><p><b>Same scene, different background → same features.</b> Render the same moment twice with two different backgrounds. A loss says the model's summary of both must match. The only way to win is to ignore the background. <span class="tag ok">best for backgrounds</span></p></div>
+      <div class="step"><span class="n">3</span><p><b>Supervise the attention itself.</b> Use the sim's object masks as a target: "most of your attention should land on the cube, bowl and gripper". Direct, but fiddly: too strong and the model can't use useful context like the table edge.</p></div>
+      <div class="step"><span class="n">4</span><p><b>A keypoint bottleneck.</b> <b>Spatial softmax</b> squeezes each image into a few learned "points of interest" (x, y spots), a soft, learned version of segmentation. LeRobot's <b>Diffusion Policy</b> already has it (<code class="inl">spatial_softmax_num_keypoints</code>, default 32); ACT doesn't.</p></div>
+      <div class="step"><span class="n">5</span><p><b>Learned zoom.</b> The model first predicts where the cube is, then looks at a zoomed-in crop around it: a model-chosen close-up from a fixed camera, a bit like a wrist camera.</p></div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">🔥 Try it: where is the model looking?</h3>
+      <p style="font-size:13.5px;margin-top:0">The heatmap shows where the policy's attention lands on the front camera's patch grid. Switch on training tricks, then press <b>Swap background</b> to test whether the predicted motion stays steady.</p>
+      <canvas id="attCv" width="380" height="285"></canvas>
+      <div style="margin-top:10px">
+        <label class="chk"><input type="checkbox" id="atRand"> Background randomization</label>
+        <label class="chk"><input type="checkbox" id="atAux"> ① "Where is the cube?" side question</label>
+        <label class="chk"><input type="checkbox" id="atCons"> ② Background-swap consistency</label>
+        <label class="chk"><input type="checkbox" id="atSup"> ③ Attention supervision from sim masks</label>
+      </div>
+      <button class="btn sm" id="atSwap" style="margin-top:8px">🖼️ Swap background</button>
+      <div class="grid g2" style="gap:8px;margin-top:10px;grid-template-columns:repeat(2,minmax(0,1fr))">
+        <div class="stat"><span class="n" id="atOn">0%</span><span class="l">attention on task objects</span></div>
+        <div class="stat"><span class="n" id="atShift">–</span><span class="l">action shift after swap</span></div>
+      </div>
+      <p style="font-size:13px;margin:8px 0 0" id="atMsg"></p>
+    </div>
+  </div>
+
+  <div class="grid g2" style="margin-top:18px;align-items:start">
+    <div>
+      <h3>What tricks ① and ② look like in code</h3>
+      <p style="font-size:15px">A sketch of the idea, not drop-in LeRobot code. In practice these few lines go into ACT's training step in <code class="inl">modeling_act.py</code>:</p>
+<pre class="code"><span class="c"># features from the ResNet backbone (one camera)</span>
+feats   = backbone(img)                 <span class="c"># (batch, 512, 15, 20)</span>
+summary = feats.mean(dim=(2, 3))        <span class="c"># (batch, 512)</span>
+
+<span class="c"># ① side question: guess cube + bowl x,y (labels free from MuJoCo)</span>
+xy_pred = aux_head(summary)
+loss_aux = mse(xy_pred, xy_true)
+
+<span class="c"># ② same moment, two backgrounds → summaries must match</span>
+s_a = backbone(img_bg_a).mean(dim=(2, 3))
+s_b = backbone(img_bg_b).mean(dim=(2, 3))
+loss_cons = mse(s_a, s_b)
+
+loss = l1_actions + kl_weight * kld \
+       + <span class="k">λ_aux</span> * loss_aux + <span class="k">λ_cons</span> * loss_cons</pre>
+      <p style="font-size:14px">The <b>λ</b> numbers (lambda) set how much each extra lesson counts compared with the main job of predicting actions. Start small (around 0.1) and raise them if the heatmaps still drift.</p>
+    </div>
+    <div>
+      <h3>Two cheaper helpers</h3>
+      <ul>
+        <li><b>Language:</b> with SmolVLA (Chapter 9), the instruction "put the <em>red cube</em> in the bowl" already pushes the vision side toward the red cube. Its backbone was pre-trained to link words to regions of an image.</li>
+        <li><b>Frozen pre-trained features</b> such as DINOv2 start out more object-focused than a fresh ResNet.</li>
+      </ul>
+      <h3>Always check: heatmaps</h3>
+      <p>Whatever you try, <b>look at the attention</b>. Overlay ACT's attention, or a <b>Grad-CAM</b> heatmap (which pixels drove the output), on real camera frames. Heat on the cube and bowl: it worked. Heat on the desk lamp: you've caught the problem before the robot does.</p>
+      <div class="callout robot"><b>Suggested recipe:</b> in the sim, combine ① + ② + background randomization, and check with heatmaps. Try ③ or ⑤ only if the heatmaps still drift to the background.</div>
+      <div class="callout q"><b>Trade-off of dropping the wrist camera:</b> it's what makes grasps precise up close. Two fixed cameras at different angles give some depth sense, probably enough for a 2–3 cm cube into a bowl, less so for tiny parts or buttons. Trick ⑤ (learned zoom) partly makes up for it.</div>
+    </div>
+  </div>
+</section>
+
+<!-- 10 RECAP -->
+<section id="s10">
   <div class="slide-num">Wrap-up · Chapter 10</div>
   <h2>Your desk, in a computer 🏁</h2>
   <div class="card">
@@ -361,6 +445,7 @@
       <span class="chip" style="color:var(--acc)">visual layer</span><span class="ar">→</span>
       <span class="chip">fit cameras</span><span class="ar">→</span>
       <span class="chip" style="color:var(--lime)">randomize &amp; multiply</span><span class="ar">→</span>
+      <span class="chip" style="color:var(--amber)">teach focus</span><span class="ar">→</span>
       <span class="chip" style="color:var(--cyan)">train ACT (Ch 8)</span>
     </div>
   </div>
@@ -370,6 +455,7 @@
     <li><b>Generated</b> worlds paint pixels; <b>reconstructed</b> worlds (Gaussian splats) stay consistent across cameras.</li>
     <li>The sim is a <b>physics layer</b> and a <b>visual layer</b> sharing one coordinate system.</li>
     <li><b>Reusing demos</b> in new layouts plus <b>domain randomization</b> turns a few demos into hundreds.</li>
+    <li>A model won't ignore the background by itself. <b>Cut it out</b> (segmentation) or <b>teach focus</b> during training: a "where is the cube?" side question, background-swap consistency, attention supervision. Then <b>check the heatmaps</b>.</li>
   </ul>
 
   <div class="divider"></div>
@@ -382,6 +468,10 @@
     <div data-q="2" data-a="0"><button class="quizopt">The front and moving wrist camera always see the same, consistent world</button><button class="quizopt">It needs no input at all</button><button class="quizopt">It simulates friction</button><button class="quizopt">It's always faster</button></div></div>
   <div class="card" style="margin-top:14px"><p><b>Q4.</b> What happens if the physics layer and visual layer don't share coordinates?</p>
     <div data-q="3" data-a="3"><button class="quizopt">Nothing, they're independent</button><button class="quizopt">The sim runs slower</button><button class="quizopt">The cameras turn off</button><button class="quizopt">Objects collide where they aren't drawn, so the pictures lie about the physics</button></div></div>
+  <div class="card" style="margin-top:14px"><p><b>Q5.</b> Why does adding a "where is the cube?" side question help the policy focus?</p>
+    <div data-q="4" data-a="1"><button class="quizopt">It makes training faster</button><button class="quizopt">To answer it, the image features must encode the cube, so the action prediction builds on object-focused features</button><button class="quizopt">The robot needs it at run time to find the cube</button><button class="quizopt">It removes the background from the image</button></div></div>
+  <div class="card" style="margin-top:14px"><p><b>Q6.</b> You swap the background and the predicted motion jumps by 300 motor counts, though the cube didn't move. What does that tell you?</p>
+    <div data-q="5" data-a="2"><button class="quizopt">The model is working well</button><button class="quizopt">The cube is too small</button><button class="quizopt">The model is paying attention to the background, not just the task objects</button><button class="quizopt">The camera is broken</button></div></div>
 
   <div class="divider"></div>
   <details><summary>🔎 How does the camera-fitting demo actually work?</summary><p>It's a tiny "pinhole camera" model. Each joint of the arm is a 3D point; the camera turns it into a 2D pixel by dividing sideways and up-down distance by how far away it is (things further away look smaller). The error is the average pixel distance between where the real arm's joints appear and where the virtual camera draws them. Real calibration tools do the same thing, just with an automatic optimizer instead of sliders.</p></details>
@@ -397,12 +487,12 @@
   <a class="btn ghost" href="../index.html">⌂ Course home</a>
   <a class="btn" href="../live-demo/arm.html">🦾 Open the Digital Twin →</a>
 </nav>
-<div class="foot">Chapter 10 of the LeRobot SO-101 course · MuJoCo by Google DeepMind; SO-101 model from <a href="https://github.com/google-deepmind/mujoco_menagerie">MuJoCo Menagerie</a>. Simulator survey as of November 2026. The physics, layer, camera-fitting and demo-multiplier widgets are simplified illustrations, not MuJoCo itself.</div>
+<div class="foot">Chapter 10 of the LeRobot SO-101 course · MuJoCo by Google DeepMind; SO-101 model from <a href="https://github.com/google-deepmind/mujoco_menagerie">MuJoCo Menagerie</a>. Simulator survey as of November 2026. The physics, layer, camera-fitting, demo-multiplier and attention-heatmap widgets are simplified illustrations, not MuJoCo or a trained policy.</div>
 
 <script>
 /* rail + progress */
 const secs=[...document.querySelectorAll('section')],rail=document.getElementById('rail');
-const labels=['Intro','Why sim','MuJoCo','What exists','Generate vs rebuild','Two layers','Your desk','Multiply','Research','Recap'];
+const labels=['Intro','Why sim','MuJoCo','What exists','Generate vs rebuild','Two layers','Your desk','Multiply','Research','Where to look','Recap'];
 secs.forEach((s,i)=>{const a=document.createElement('a');a.href='#'+s.id;a.title=labels[i]||s.id;rail.appendChild(a);});
 const dots=[...rail.children],bar=document.getElementById('topbar');
 function curSec(){let cur=0;secs.forEach((s,i)=>{if(s.getBoundingClientRect().top<window.innerHeight*0.45)cur=i;});return cur;}
@@ -660,6 +750,99 @@ function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w
     document.getElementById('genMsg').textContent+=`  →  ${kept} of ${tried} kept so far (${Math.round(100*kept/tried)}%)`;};
   document.getElementById('genReset').onclick=()=>{tried=kept=frames=0;stats();ctx.clearRect(0,0,W,H);document.getElementById('genMsg').textContent='Press generate.';};
   ctx.fillStyle='#7f9fa0';ctx.font='13px sans-serif';ctx.textAlign='center';ctx.fillText('press 🎲 to sample a new world',W/2,H/2);
+})();
+
+/* ============ Part 9: where is the model looking? ============ */
+(function(){
+  const cv=document.getElementById('attCv'),ctx=cv.getContext('2d'),W=cv.width,H=cv.height;
+  const COLS=20,ROWS=15,CW=W/COLS,CH=H/ROWS,HORIZON=150;
+  const BGS=[
+    {wall:['#4a4f57','#5d6168'],table:'#8a6a4a',lamp:[40,40],poster:[250,28],mark:[300,232]},
+    {wall:['#5b4a3c','#7a6450'],table:'#5f6b75',lamp:[300,50],poster:[30,30],mark:[70,240]},
+    {wall:['#2f4a5a','#3f6070'],table:'#a58a62',lamp:[170,30],poster:[300,40],mark:[200,250]},
+    {wall:['#4b3b5a','#62507a'],table:'#3e5a44',lamp:[80,60],poster:[180,20],mark:[330,200]},
+  ];
+  const CUBE={x:150,y:196,s:22},BOWL={x:255,y:205,w:76,h:30},GRIP={x:150,y:150};
+  let bg=0,lastShift=null;
+  const ids=['atRand','atAux','atCons','atSup'],on=id=>document.getElementById(id).checked;
+  // deterministic "texture" noise per background so swaps change what a naive model latches onto
+  function noise(c,r,b){const v=Math.sin(c*12.9898+r*78.233+b*37.719)*43758.5453;return (v-Math.floor(v))*2-1;}
+  function boxes(){const B=BGS[bg];return {
+    lamp:{x:B.lamp[0]-14,y:B.lamp[1]-10,w:36,h:62},poster:{x:B.poster[0],y:B.poster[1],w:56,h:72},
+    mark:{x:B.mark[0]-26,y:B.mark[1]-10,w:52,h:20},
+    cube:{x:CUBE.x-CUBE.s/2,y:CUBE.y-CUBE.s/2,w:CUBE.s,h:CUBE.s},
+    bowl:{x:BOWL.x-BOWL.w/2,y:BOWL.y-BOWL.h/2,w:BOWL.w,h:BOWL.h},
+    grip:{x:GRIP.x-14,y:GRIP.y-16,w:28,h:30}};}
+  function hit(b,c,r){const x0=c*CW,y0=r*CH;return x0<b.x+b.w&&x0+CW>b.x&&y0<b.y+b.h&&y0+CH>b.y;}
+  function attention(){
+    const b=boxes(),rand=on('atRand'),aux=on('atAux'),cons=on('atCons'),sup=on('atSup');
+    let dDist=2.2,nAmp=0.7,dBg=0,dCube=1.4,dBowl=1.0,dGrip=1.0;
+    if(rand){dDist-=1.2;nAmp*=0.5;dBg-=0.3;}
+    if(aux){dCube+=1.8;dBowl+=1.6;dGrip+=0.6;}
+    if(cons){dDist-=1.8;nAmp*=0.25;dBg-=0.8;}
+    if(sup){dCube+=1.6;dBowl+=1.6;dGrip+=1.6;dDist-=0.6;}
+    const w=[];let Z=0,task=0;
+    for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+      let l=dBg+nAmp*noise(c,r,bg),isTask=false;
+      if(hit(b.lamp,c,r)||hit(b.poster,c,r)||hit(b.mark,c,r))l=dDist+dBg+nAmp*noise(c,r,bg);
+      if(hit(b.bowl,c,r)){l=dBowl;isTask=true;}
+      if(hit(b.grip,c,r)){l=dGrip;isTask=true;}
+      if(hit(b.cube,c,r)){l=dCube;isTask=true;}
+      const e=Math.exp(1.3*l);w.push(e);Z+=e;if(isTask)task+=e;}
+    return {w:w.map(v=>v/Z),task:task/Z};
+  }
+  function drawScene(){
+    const B=BGS[bg],b=boxes();
+    const g=ctx.createLinearGradient(0,0,W,0);g.addColorStop(0,B.wall[0]);g.addColorStop(1,B.wall[1]);
+    ctx.fillStyle=g;ctx.fillRect(0,0,W,HORIZON);ctx.fillStyle=B.table;ctx.fillRect(0,HORIZON,W,H-HORIZON);
+    // distractors
+    ctx.fillStyle='rgba(20,20,24,.55)';ctx.fillRect(b.poster.x,b.poster.y,b.poster.w,b.poster.h);
+    ctx.fillStyle='rgba(200,170,120,.55)';ctx.fillRect(b.poster.x+5,b.poster.y+5,b.poster.w-10,b.poster.h-10);
+    ctx.fillStyle='#fbbf24';ctx.beginPath();ctx.moveTo(b.lamp.x,b.lamp.y+24);ctx.lineTo(b.lamp.x+b.lamp.w,b.lamp.y+24);ctx.lineTo(b.lamp.x+b.lamp.w/2,b.lamp.y);ctx.fill();
+    ctx.fillStyle='#333';ctx.fillRect(b.lamp.x+b.lamp.w/2-2,b.lamp.y+24,4,b.lamp.h-24);
+    ctx.fillStyle='rgba(0,0,0,.35)';ctx.beginPath();ctx.ellipse(b.mark.x+b.mark.w/2,b.mark.y+b.mark.h/2,b.mark.w/2,b.mark.h/2,0,0,7);ctx.fill();
+    // bowl, arm, cube
+    ctx.fillStyle='#e5e1d8';ctx.beginPath();ctx.ellipse(BOWL.x,BOWL.y-6,BOWL.w/2,10,0,0,7);ctx.fill();
+    ctx.fillStyle='#bdb8ae';ctx.beginPath();ctx.moveTo(BOWL.x-BOWL.w/2,BOWL.y-6);ctx.quadraticCurveTo(BOWL.x,BOWL.y+24,BOWL.x+BOWL.w/2,BOWL.y-6);ctx.fill();
+    ctx.strokeStyle='#f1eee7';ctx.lineWidth=10;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-10,120);ctx.lineTo(80,70);ctx.lineTo(GRIP.x,GRIP.y-10);ctx.stroke();
+    ctx.strokeStyle='#222';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(GRIP.x-8,GRIP.y-10);ctx.lineTo(GRIP.x-8,GRIP.y+12);ctx.moveTo(GRIP.x+8,GRIP.y-10);ctx.lineTo(GRIP.x+8,GRIP.y+12);ctx.stroke();
+    ctx.fillStyle='#ef4444';ctx.fillRect(b.cube.x,b.cube.y,b.cube.w,b.cube.h);
+  }
+  function render(){
+    const a=attention();
+    ctx.clearRect(0,0,W,H);drawScene();
+    ctx.fillStyle='rgba(4,10,14,.55)';ctx.fillRect(0,0,W,H);          // dim the photo so the heat stands out
+    const mx=Math.max(...a.w);
+    for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+      const v=Math.sqrt(a.w[r*COLS+c]/mx);if(v<0.25)continue;
+      ctx.fillStyle=`rgba(255,${Math.round(230-200*v)},${Math.round(60-40*v)},${(0.15+0.7*v).toFixed(3)})`;ctx.fillRect(c*CW,r*CH,CW,CH);}
+    ctx.strokeStyle='rgba(255,255,255,.06)';ctx.lineWidth=1;
+    for(let c=1;c<COLS;c++){ctx.beginPath();ctx.moveTo(c*CW,0);ctx.lineTo(c*CW,H);ctx.stroke();}
+    for(let r=1;r<ROWS;r++){ctx.beginPath();ctx.moveTo(0,r*CH);ctx.lineTo(W,r*CH);ctx.stroke();}
+    ctx.fillStyle='rgba(0,0,0,.55)';rr(ctx,6,6,150,20,6);ctx.fill();
+    ctx.fillStyle='#e8fbf8';ctx.font='11px ui-monospace,Menlo,monospace';ctx.textAlign='left';ctx.fillText('front cam · background '+(bg+1)+'/4',12,20);
+    const pct=Math.round(a.task*100);
+    document.getElementById('atOn').textContent=pct+'%';
+    const n=ids.filter(on).length,msg=document.getElementById('atMsg');
+    msg.innerHTML = pct>=75?'🎯 Attention sits on the cube, bowl and gripper. A new background barely matters.'
+      : pct>=40?'Getting there: the objects stand out, but the lamp, poster and desk mark still pull some attention.'
+      : n===0?'Untrained focus: attention is smeared over the lamp, poster, desk mark and wall texture. These can all change on the real desk.'
+      : 'Better, but the background still gets most of the attention. Try adding another trick.';
+    return a;
+  }
+  function swap(){
+    bg=(bg+1)%BGS.length;const a=render();
+    // a mostly-background-driven model changes its motion a lot when the background changes
+    const shift=Math.round((1-a.task)*420*(0.85+0.3*Math.random()));
+    document.getElementById('atShift').textContent=shift+' counts';
+    const msg=document.getElementById('atMsg');
+    msg.innerHTML+= shift>200?' <b class="red">Swap test failed:</b> the predicted motion jumped by '+shift+' motor counts though the cube never moved.'
+      : shift>80?' <b class="amber">Swap test wobbly:</b> the motion shifted '+shift+' counts.'
+      : ' <b class="green">Swap test passed:</b> only '+shift+' counts of change, so the model ignores the backdrop.';
+  }
+  ids.forEach(id=>document.getElementById(id).onchange=()=>{document.getElementById('atShift').textContent='–';render();});
+  document.getElementById('atSwap').onclick=swap;
+  render();
 })();
 
 /* quiz */

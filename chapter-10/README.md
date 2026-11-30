@@ -28,7 +28,15 @@ Scroll or use **↓ / ↑**; the dots on the right jump between sections.
    only successful runs.
 8. **Research & Mac notes** — SplatSim, GSWorld, RoboGSim, Real2Render2Real, DreamGen;
    what runs on a Mac.
-9. **Recap, quiz, homework.**
+9. **★ Teaching the robot where to look** — fixed cameras make the background a single
+   backdrop per camera; a model still won't ignore it by itself. Route A: cut it out
+   (segmentation; SAM 2 on the real arm, free masks in MuJoCo). Route B: teach focus
+   during training — ① a "where is the cube?" auxiliary head, ② background-swap
+   consistency loss, ③ attention supervision from sim masks, ④ spatial-softmax keypoints
+   (LeRobot Diffusion Policy's `spatial_softmax_num_keypoints`), ⑤ learned zoom. Code
+   sketch for ① + ②, heatmap/Grad-CAM checking, and the wrist-camera trade-off. An
+   **attention heatmap** demo with a background-swap test.
+10. **Recap, quiz, homework.**
 
 ## Accuracy notes
 - Simulator survey and research numbers as found in November 2026: SplatSim ≈86% real
@@ -40,4 +48,8 @@ Scroll or use **↓ / ↑**; the dots on the right jump between sections.
 - All four widgets are **simplified illustrations**, not MuJoCo: the physics stepper uses
   semi-implicit Euler with a spring contact (stable at 2–20 ms, unstable at 40 ms); the
   camera fit is a pinhole projection of a simplified SO-101 arm; the demo multiplier's
-  success rule is a made-up heuristic.
+  success rule is a made-up heuristic; the attention heatmap uses hand-set attention
+  scores per trick, not a trained policy.
+- ACT details checked against `lerobot/src/lerobot/policies/act`: ResNet-18 backbone
+  (stride 32 → ~15×20 patches for 480×640); ACT has no spatial softmax, Diffusion Policy
+  does (default 32 keypoints). The ①/② code is a sketch, not LeRobot API.
